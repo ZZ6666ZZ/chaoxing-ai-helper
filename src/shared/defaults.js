@@ -42,15 +42,6 @@
       autoAnswer: true    // 考试页是否也自动作答（关掉则只提示不动手）
     },
 
-    collector: {
-      batchMaxPages: 60   // 批量采集一次最多遍历的回看页数
-    },
-
-    bank: {
-      enabled: true,      // 关掉 = 本地题库完全不参与匹配，全部交给外部题库/AI
-      preferNew: false    // 导入时答案冲突：true=用新答案覆盖，false=保留旧答案并记冲突
-    },
-
     reader: {
       autoScroll: true,    // 文档/PPT 任务点：自动滚动 + 到底后点翻页
       scrollStep: 240      // 每次滚动像素（原 12 太慢，PPT 一页都翻不完）
@@ -69,17 +60,6 @@
       jsonMode: true       // 支持 response_format=json_object 的模型走 JSON 模式
     },
 
-    /* 外部题库接口：TikuAdapter / 8060 一类适配器，POST 拿答案 */
-    tiku: {
-      enabled: false,
-      url: 'http://127.0.0.1:8060/adapter-service/search',
-      method: 'POST',
-      headers: '{"Content-Type":"application/json"}',
-      body: '{"question":"{{q}}","type":"{{type}}"}',
-      timeoutMs: 6000
-    },
-
-    fuzzyThreshold: 0.82,   // 题库模糊匹配阈值
     /* 悬浮面板：width / height 为 0 表示用样式表默认尺寸（自动高度） */
     panel: { visible: true, width: 0, height: 0 }
   };

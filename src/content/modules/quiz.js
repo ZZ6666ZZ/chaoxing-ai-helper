@@ -14,6 +14,8 @@
     submitted: false,
     submitting: false,
     submitAttempts: 0,
+    lastSubmitError: '',
+    lastSubmitRateLimited: false,
     lastPassAt: 0,
     lastAllDoneSig: '',
     tried: new Set(),
@@ -635,16 +637,45 @@
       return false;
     }
 
+    /* 清掉上一次的观察结果，以点击时刻为界，只认这次点击之后的服务端响应 */
+    CXP.netResult = null;
+    Q.lastSubmitError = '';
+    Q.lastSubmitRateLimited = false;
+    const clickedAt = Date.now() - 1000;
+
     try { btn.scrollIntoView({ block: 'center' }); } catch (_) {}
     btn.click();
     /* 学习通的「确认提交？」弹窗挂在顶层文档，iframe 内扫不到，请顶层代点。 */
     CXP.toTop({ type: 'confirm' });
 
+    const readNet = () => {
+      const r = CXP.netResult;
+      return r && r.ts >= clickedAt ? r : null;
+    };
+    /* 返回 true=成功 / false=服务端拒绝 / null=还没结果或还在等确认弹窗 */
+    const takeNet = (net) => {
+      if (!net) return null;
+      if (!net.ok) {
+        const reason = net.msg || ('HTTP ' + net.httpStatus);
+        Q.lastSubmitError = reason;
+        Q.lastSubmitRateLimited = !!net.rateLimited;
+        CXP.log('提交被服务端拒绝：' + reason + (net.rateLimited ? '（疑似限流）' : ''), 'warn');
+        return false;
+      }
+      if (net.pending) return null;   // status=true 但 stuStatus=5：页面还要点确认框
+      CXP.log('提交成功（服务端真实响应：status=true' + (net.msg ? ' / ' + net.msg : '') + '）');
+      return true;
+    };
+
     /* 确认弹窗可能异步渲染，部分皮肤需要连续确认两次（如「确认提交」→「确认交卷」）；
-       轮询等待并逐轮确认，避免固定 sleep 错过弹窗。 */
+       轮询等待并逐轮确认，同时优先采信网络观察器拿到的服务端响应。 */
     let confirmed = 0;
     for (let i = 0; i < 8; i++) {
       await CXP.sleep(450);
+
+      let verdict = takeNet(readNet());
+      if (verdict !== null) return verdict;
+
       if (looksSubmitted()) {
         CXP.log(confirmed ? '已确认提交弹窗，页面显示提交成功' : '已点击提交，页面显示提交成功');
         return true;
@@ -652,6 +683,9 @@
       if (i === 2) CXP.toTop({ type: 'confirm' });
       if (await CXP.clickConfirm()) confirmed++;
     }
+
+    const lastVerdict = takeNet(readNet());
+    if (lastVerdict !== null) return lastVerdict;
 
     if (looksSubmitted()) {
       CXP.log('确认后提交成功');
@@ -739,8 +773,15 @@
         CXP.log('已提交，停止后续自动作答');
         return true;
       }
+      if (Q.lastSubmitRateLimited) {
+        Q.submitAttempts = MAX_SUBMIT_ATTEMPTS;
+        CXP.log('接口疑似限流（' + (Q.lastSubmitError || '请求过快') +
+          '），暂停自动提交；稍后刷新页面再试', 'warn');
+        return false;
+      }
       Q.submitAttempts += 1;
-      CXP.log('提交未成功（第 ' + Q.submitAttempts + '/' + MAX_SUBMIT_ATTEMPTS + ' 次），稍后重试', 'warn');
+      CXP.log('提交未成功（第 ' + Q.submitAttempts + '/' + MAX_SUBMIT_ATTEMPTS + ' 次）' +
+        (Q.lastSubmitError ? '：' + Q.lastSubmitError : '') + '，稍后重试', 'warn');
       return false;
     } finally {
       Q.submitting = false;
@@ -778,12 +819,6 @@
 
     Q.running = true;
     try {
-      const rev = CXP.bank ? CXP.bank.revision : 0;
-      if (Q.triedRev !== rev) {
-        Q.tried.clear();
-        Q.triedRev = rev;
-      }
-
       const before = Q.progress();
       Q.total = before.total;
       Q.answered = before.answered;
@@ -850,9 +885,8 @@
         const tkey = number + '|' + CXP.norm(p.title);
 
         if (!a || !a.answer) {
-          CXP.log('[' + number + '] 三通道均未解出：' + p.title.slice(0, 30), 'warn');
+          CXP.log('[' + number + '] AI 未解出：' + p.title.slice(0, 30), 'warn');
           Q.tried.add(tkey);
-          await CXP.bank.markPending(p.title, p.optTexts, p.type);
           continue;
         }
 

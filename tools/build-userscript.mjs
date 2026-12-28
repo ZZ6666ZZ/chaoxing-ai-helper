@@ -14,6 +14,7 @@ const CHECK_ONLY = process.argv.includes('--check');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
 const manifest = JSON.parse(read('manifest.json'));
 const cs = manifest.content_scripts[0];
+const mainWorldJs = manifest.content_scripts.slice(1).flatMap((c) => c.js || []);
 
 const header = `// ==UserScript==
 // @name         CX Helper · 学习通网课助手（xeit 出品）
@@ -28,6 +29,7 @@ ${cs.matches.map((pattern) => '// @match        ' + pattern).join('\n')}
 // @run-at       document-idle
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        unsafeWindow
 // ==/UserScript==
 
 (function () {
@@ -35,16 +37,12 @@ ${cs.matches.map((pattern) => '// @match        ' + pattern).join('\n')}
   if (window.__cxHelperUserscript) return;
   window.__cxHelperUserscript = true;
 
-  /* 注入面板样式 */
-  var __css = ${JSON.stringify(read(cs.css[0]))};
-  var __style = document.createElement('style');
-  __style.id = 'cxp-style';
-  __style.textContent = __css;
-  (document.head || document.documentElement).appendChild(__style);
+  /* 面板样式由 panel.js 挂载 Shadow DOM 时从 CXP.PANEL_CSS（panel-css.js）注入，不再做 document 级样式注入 */
 })();
 `;
 
-const parts = cs.js.map((file) => `\n/* ===================== ${file} ===================== */\n${read(file)}`);
+/* 主世界网络观察器放在最前：Tampermonkey 里它用 unsafeWindow 挂到页面真实的 XHR/fetch 上 */
+const parts = [...mainWorldJs, ...cs.js].map((file) => `\n/* ===================== ${file} ===================== */\n${read(file)}`);
 
 const footer = `
 /* ===================== userscript tail ===================== */
@@ -75,5 +73,6 @@ fs.writeFileSync(target, out, 'utf8');
 
 const kb = (Buffer.byteLength(out, 'utf8') / 1024).toFixed(1);
 console.log('built: dist/cx-helper.user.js (' + kb + ' KB)');
-console.log('modules: ' + cs.js.length + ' 个');
-cs.js.forEach((f) => console.log('  - ' + f));
+const allModules = [...mainWorldJs, ...cs.js];
+console.log('modules: ' + allModules.length + ' 个');
+allModules.forEach((f) => console.log('  - ' + f));

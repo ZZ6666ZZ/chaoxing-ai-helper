@@ -3,9 +3,9 @@ importScripts('shared/defaults.js');
 
 const PRESETS = self.CX_PROVIDERS || {};
 const DEFAULT_CFG = self.CX_DEFAULTS;
-const FALLBACK_VERSION = '1.5.5';
-const ALLOWED_STATUS_KEYS = new Set(['video', 'exam', 'batch']);
-const ALLOWED_CMDS = new Set(['next', 'scroll', 'mark', 'unmark', 'solve', 'submit', 'collect', 'scan', 'pause', 'resume']);
+const FALLBACK_VERSION = '1.6.0';
+const ALLOWED_STATUS_KEYS = new Set(['video', 'exam']);
+const ALLOWED_CMDS = new Set(['next', 'scroll', 'mark', 'unmark', 'solve', 'submit', 'scan', 'pause', 'resume']);
 const MAX_QUESTIONS = 10;
 const MAX_QUESTION_LEN = 1200;
 const MAX_KIND_LEN = 40;
@@ -60,7 +60,6 @@ const migrateLegacySecrets = async () => {
       const initial = clone(DEFAULT_CFG);
       initial.ai.apiKey = '';
       initial.ai.hasKey = false;
-      initial.tiku.headers = '';
       await chrome.storage.local.set({ cx_cfg: initial });
       return;
     }
@@ -80,11 +79,14 @@ const migrateLegacySecrets = async () => {
       dirtyCfg = true;
     }
 
-    const legacyHeaders = String((cfg.tiku && cfg.tiku.headers) || '').trim();
-    if (legacyHeaders) {
-      if (!sec.tikuHeaders) { sec.tikuHeaders = legacyHeaders; dirtySec = true; }
-      cfg.tiku.headers = '';
+    /* 本地题库与外部题库已移除：清掉历史遗留的 tiku 字段与密钥 */
+    if (cfg.tiku) {
+      delete cfg.tiku;
       dirtyCfg = true;
+    }
+    if (sec.tikuHeaders) {
+      delete sec.tikuHeaders;
+      dirtySec = true;
     }
 
     if (dirtySec || dirtyCfg) {
@@ -188,11 +190,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  if (msg.type === 'cx_tiku_query') {
-    queryTiku(msg.payload).then(sendResponse).catch((e) => sendResponse({ error: String((e && e.message) || e) }));
-    return true;
-  }
-
   if (msg.type === 'cx_open_options') {
     openOptionsWithFallback()
       .then((ok) => sendResponse({ ok: ok }))
@@ -286,9 +283,6 @@ const getCfg = async () => {
   const sec = (data && data.cx_secrets && typeof data.cx_secrets === 'object') ? data.cx_secrets : {};
   const secretKey = String(sec.aiApiKey || '').trim();
   if (secretKey) cfg.ai.apiKey = secretKey;
-  const secretHeaders = String(sec.tikuHeaders || '').trim();
-  if (secretHeaders) cfg.tiku.headers = secretHeaders;
-  else if (!String(cfg.tiku.headers || '').trim()) cfg.tiku.headers = DEFAULT_CFG.tiku.headers;
   return cfg;
 };
 
@@ -713,86 +707,6 @@ const pickAnswer = (data, depth, inAnswerField) => {
   return '';
 };
 
-async function queryTiku(payload) {
-  const cfg = await getCfg();
-  const t = cfg.tiku || {};
-  if (!t.enabled) return { error: '外部题库未启用' };
-  if (!t.url) return { error: '未填写题库接口地址' };
-  const urlCheck = validateEndpointUrl(t.url);
-  if (!urlCheck.ok) return { error: urlCheck.error };
-
-  if (!(await permitted(t.url))) {
-    return { error: '未授权访问 ' + t.url + '，请在设置页重新开关一次外部题库' };
-  }
-
-  let headers = {};
-  try { headers = JSON.parse(t.headers || '{}'); } catch (_) {}
-  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) headers = {};
-
-  const qRaw = clampText(payload && payload.question, MAX_TIKU_Q_LEN);
-  const typeRaw = clampText(payload && payload.type, MAX_TIKU_TYPE_LEN);
-  const method = String(t.method || 'POST').toUpperCase();
-  const bodyTpl = String(t.body || '{"question":"{{q}}","type":"{{type}}"}');
-  const filled = bodyTpl
-    .replace(/\{\{q\}\}/g, escapeJsonString(qRaw))
-    .replace(/\{\{type\}\}/g, escapeJsonString(typeRaw));
-
-  let url = String(t.url).trim();
-  const hasPlaceholderInUrl = /\{\{q\}\}|\{\{type\}\}/.test(url);
-  if (hasPlaceholderInUrl) {
-    url = url
-      .replace(/\{\{q\}\}/g, encodeURIComponent(qRaw))
-      .replace(/\{\{type\}\}/g, encodeURIComponent(typeRaw));
-  }
-
-  const options = { method: method, headers: headers };
-
-  if (method === 'GET') {
-    if (!hasPlaceholderInUrl) {
-      let query = '';
-      try {
-        const obj = JSON.parse(filled);
-        query = new URLSearchParams(obj).toString();
-      } catch (_) {
-        query = 'question=' + encodeURIComponent(qRaw);
-      }
-      url += (url.indexOf('?') >= 0 ? '&' : '?') + query;
-    }
-  } else {
-    const hasCt = Object.keys(headers).some((k) => k.toLowerCase() === 'content-type');
-    if (!hasCt && /^\s*[\[{]/.test(filled)) headers['Content-Type'] = 'application/json';
-    options.body = filled;
-  }
-
-  let safeUrl = url;
-  try { const u = new URL(url); safeUrl = u.origin + u.pathname; } catch (_) {}
-  bgLog('外部题库查询：' + method + ' ' + safeUrl.slice(0, 120));
-
-  const timeoutMs = Math.min(30000, Math.max(1000, Number(t.timeoutMs) || 6000));
-  const out = await fetchWithRetry(url, options, timeoutMs, 0);
-  if (out.error) {
-    bgLog('外部题库查询失败：' + out.error, 'error');
-    return { error: out.error };
-  }
-  if (!out.ok) {
-    bgLog('外部题库查询失败：HTTP ' + out.status, 'error');
-    return { error: 'HTTP ' + out.status };
-  }
-
-  let data;
-  try { data = JSON.parse(out.text || ''); } catch (_) {
-    bgLog('外部题库返回不是 JSON', 'error');
-    return { error: '接口返回不是 JSON' };
-  }
-
-  const answer = pickAnswer(data, 0, false);
-  if (!answer) {
-    bgLog('外部题库无答案', 'warn');
-    return { error: '接口无答案', raw: JSON.stringify(data).slice(0, 200) };
-  }
-  bgLog('外部题库命中：' + String(answer).slice(0, 40));
-  return { answer: answer };
-}
 
 if (typeof self.__cxBgTestHook === 'function') {
   self.__cxBgTestHook({
@@ -805,7 +719,6 @@ if (typeof self.__cxBgTestHook === 'function') {
     deepMerge,
     getOrigin,
     handleAi,
-    queryTiku,
     extractModelIds,
     fetchAiModels
   });

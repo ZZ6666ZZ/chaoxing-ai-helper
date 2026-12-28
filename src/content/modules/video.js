@@ -389,13 +389,11 @@
       const pick = opts[Math.floor(Math.random() * opts.length)];
       answer = pick.letter;
       V.missed++;
-      CXP.log('题库未命中，盲猜 ' + answer, 'warn');
-      await CXP.bank.markPending(question, opts.map((o) => o.letter + '. ' + o.text), type);
+      CXP.log('AI 未作答，盲猜 ' + answer, 'warn');
     }
 
     if (!answer) {
-      CXP.log('无可用答案，跳过并继续播放（题目已记入待补清单）', 'warn');
-      await CXP.bank.markPending(question, opts.map((o) => o.letter + '. ' + o.text), type);
+      CXP.log('无可用答案，跳过并继续播放', 'warn');
       markSolved(box);
       const v0 = V.el;
       if (v0 && v0.paused) play(v0);
@@ -404,8 +402,7 @@
 
     const picked = pickByAnswer(opts, answer, type);
     if (!picked.length) {
-      CXP.log('弹窗题答案「' + answer + '」无法匹配任何选项，已跳过并记入待补', 'warn');
-      await CXP.bank.markPending(question, opts.map((o) => o.letter + '. ' + o.text), type);
+      CXP.log('弹窗题答案「' + answer + '」无法匹配任何选项，已跳过', 'warn');
       markSolved(box);
       return false;
     }

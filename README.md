@@ -12,12 +12,11 @@
 
 **直接下载**：[Releases → cx-helper.user.js](https://github.com/hl243163-rgb/cx-helper/releases/latest)（Tampermonkey 用户拖进去即用）· 扩展用户走下文「安装」，选中本仓库根目录加载即可。
 
-一个把「刷课、答题、攒题库」三件事做成闭环的学习通（超星/泛雅）网页助手：
+一个把「刷课、答题」两件事做成闭环的学习通（超星/泛雅）网页助手：
 
 - **刷课**：自动播放 / 静音 / 倍速 / 断点续播 / 播完自动下一节；
-- **答题**：视频弹窗题 + 章节测验 + 作业，走 **本地题库 → 外部题库接口 → DeepSeek 批量** 三通道，答完可自动提交；
-- **考试**：照样作答，但**绝不自动交卷**，面板弹出复核清单（依次跳转 / 全部标黄），由你手动交卷；
-- **攒题库**：回看页答案一键采集、整门课批量遍历、未批改页面进待办、答案冲突版本对比裁决、按课程分文件管理。
+- **答题**：视频弹窗题 + 章节测验 + 作业，统一走 **AI 批量作答**（按批打包，省 token），答完可自动提交；
+- **考试**：照样作答，但**绝不自动交卷**，面板弹出复核清单（依次跳转 / 全部标黄），由你手动交卷。
 
 > 一句话：看得见的操作全部自动，需要负责的那一步（交卷）永远留给人。
 
@@ -25,9 +24,8 @@
 
 - [功能一览](#功能一览)
 - [安装](#安装)
-- [三条答题通道](#三条答题通道)
-- [考试守卫 · 课程题库 · 批量采集](#考试守卫--课程题库--批量采集)
-- [题库格式](#题库格式)
+- [AI 答题通道](#ai-答题通道)
+- [考试守卫](#考试守卫)
 - [目录结构](#目录结构)
 - [自检与开发](#自检)
 - [调参与排障](#调参建议)
@@ -46,20 +44,14 @@
 | 模块 | 能力 |
 | --- | --- |
 | 视频 | 接管 `<video>`：自动播放、自动静音、1.0–3.0x 倍速（被播放器重置时自动拉回）、误暂停自动续播、跳过片头、播放完成判定 |
-| 视频弹窗题 | 识别 `.ans-videoquiz` / `#videoquiz`，读题干选项，三通道求解后自动勾选并点确定，答完恢复播放 |
-| 章节测验 / 作业 | 两遍求解：先整页过题库/外部接口，剩余题目按批打包问 AI（默认 6 题/次），再统一勾选、填空、提交 |
+| 视频弹窗题 | 识别 `.ans-videoquiz` / `#videoquiz`，读题干选项，AI 求解后自动勾选并点确定，答完恢复播放 |
+| 章节测验 / 作业 | 整页题目按批打包问 AI（默认 6 题/次），再统一勾选、填空、提交 |
 | **考试守卫** | 考试页照样作答，但**拦截自动交卷**；面板弹「考试复核」清单（已答 x/y · 未答 N），支持**逐条点击定位**、**依次跳下一个**、**全部标黄** |
-| **课程题库** | 每题带 `course` 字段：按课程分组、单独启用/停用、单独导出/删除；匹配时先在本课程内找，再全局兜底 |
-| **答案版本冲突** | 同一题出现不同答案不静默覆盖：写入 `cx_conflicts`，设置页逐条「用新/留旧」或一键裁决，可导出核对；采集器属权威来源，直接覆盖 |
-| **批量采集** | 列表页一键启动，导航队列逐页打开回看页抽答案，跨子域可用（队列存 storage），完成后自动回列表页 |
-| **采集待办** | 批量遇到「未批改 / 没有正确答案」的页面自动记入待办，老师批改后一键「重跑待办」补采，成功的自动移出 |
-| 答案采集 | 单页采集：抽取「题干 + 正确答案」入库，原答错的按正确答案覆盖 |
 | 章节导航 | 视频结束自动下一节：四级选择器兜底 + 冷却 + 生效校验 |
 | 阅读任务点 | PDF/PPT/文档阅读器自动滚动与翻页（默认开启） |
-| 题库 | 精确 + Dice 二元组模糊匹配；JSON / 文本导入导出；未命中进「待补清单」 |
-| 外部题库 | 兼容 TikuAdapter / 8060 适配器：`{{q}}` 占位、POST/GET、返回体自动挖 `answer/ans/data` |
-| AI 兜底 | DeepSeek / OpenAI / 智谱 / Kimi / 通义 / 自定义中转，JSON 模式 + 超时 + 429/5xx 重试，答案回写题库 |
-| 面板 | 视频进度、题库与三通道统计、考试复核、批量采集进度、五个快捷开关、倍速滑杆、实时日志；`Alt+X` 显隐 |
+| AI 作答 | DeepSeek / OpenAI / 智谱 / Kimi / 通义 / 自定义中转，JSON 模式 + 超时 + 429/5xx 重试；支持拉取模型列表 |
+| 面板 | 参考 Unipus 工作台重做的浅色毛玻璃浮窗（Apple HIG）：磨砂头部（品牌图标 / Helper / 版本 / 页面类型）+ 头栏图标按钮（设置 / 导出快照 / 暂停 / 折叠）、状态行、深色控制台日志（过滤启动/热重载/挂载等例行噪声，警告与错误始终保留；设置页日志看板仍为全量）、蓝色主按钮「立即答题」；折叠收成胶囊；`Alt+X` 显隐；**Shadow DOM 隔离**（页面样式进不来、面板样式不泄出，`inPanel` 沿 host 穿透识别） |
+| **页面快照** | 面板头部「导出快照」图标 / 设置页日志看板「页面快照」：DOM 骨架摘要 + 关键选择器命中数 + 各 frame 概况 + 模块运行状态 + 脱敏配置与日志，导出 `cx-snapshot-*.json` 便于学习通改版后排障 |
 
 跨 iframe：学习通把播放器、章节内容、测验分装在多层 iframe。扩展 `all_frames: true` 注入，扩展模式下子 frame 与顶层通过隔离世界 `chrome.runtime` / `chrome.tabs` 经由后台中继通信（油猴模式下使用严格校验 origin 与窗口关系的 `postMessage`）。
 
@@ -79,7 +71,7 @@
 node tools/build-userscript.mjs      # 生成 dist/cx-helper.user.js
 ```
 
-拖进 Tampermonkey 保存即可。脚本版使用油猴沙箱 `GM_getValue / GM_setValue` 存储（与宿主页面 `localStorage` 隔离）；AI 与外部题库需要扩展的 service worker 代理（绕页面 CSP），脚本版自动跳过，只保留本地题库通道。
+拖进 Tampermonkey 保存即可。脚本版使用油猴沙箱 `GM_getValue / GM_setValue` 存储（与宿主页面 `localStorage` 隔离）；AI 请求需要扩展的 service worker 代理（绕页面 CSP），脚本版会自动跳过 AI 通道。
 
 需要 crx 自己打一个即可（产物落在上级目录）：
 
@@ -89,34 +81,19 @@ chrome --pack-extension="<abs path>/cx-helper"
 
 ---
 
-## 三条答题通道
+## AI 答题通道
 
-### 本地题库（最快、零成本）
+所有题目统一走 AI 批量作答。
 
-设置页「题库」导入 `data/bank.seed.json`（100 条高频通识/计算机题），或自己的 JSON/文本题库。
+1. 到服务商控制台创建 API Key（DeepSeek / OpenAI / 智谱 / Kimi / 通义 / 任意 OpenAI 兼容中转）；
+2. 设置页「AI 兜底答题」→ 选服务商（自动带出 `baseUrl` + `model`）→ 粘 Key → 打开「启用」；
+3. 点「测试连通」看到 `成功 · deepseek-chat → A` 即配置完成；
+4. 首次启用会弹一次域名授权（`optional_host_permissions`），允许后 service worker 才能直连；
+5. 点「拉取模型」可从服务商 `/models` 接口拉可用模型下拉选择，翻译/向量/语音类会被标注（不能用来答题）。
 
-### DeepSeek 兜底（覆盖没见过的题）
+要点：`每批合并题数` 默认 6，一页 20 题约 3–4 次请求；带 `response_format: json_object` + `temperature: 0`；同题在当前会话内会命中缓存，不重复请求。
 
-1. DeepSeek 控制台创建 API Key；
-2. 设置页「AI 兜底答题」→ 服务商选 **DeepSeek**（自动填 `https://api.deepseek.com/v1` + `deepseek-chat`）；
-3. 粘 Key → 打开「启用」→「测试连通」看到 `成功 · deepseek-chat → A` 即可；
-4. 首次启用会弹一次域名授权（`optional_host_permissions`），允许后 service worker 才能直连。
-
-要点：只有本地题库没命中的题才走 AI；`每批合并题数` 默认 6，一页 20 题约 3–4 次请求；带 `response_format: json_object` + `temperature: 0`；返回答案自动回写题库。
-
-### 外部题库接口
-
-| 字段 | 示例 |
-| --- | --- |
-| 接口地址 | `http://127.0.0.1:8060/adapter-service/search` |
-| 请求方法 | `POST` |
-| 请求体模板 | `{"question":"{{q}}","type":"{{type}}"}` |
-
-返回 `{"answer":"A"}`、`{"data":{"answer":"A"}}`、`[{"ans":"A"}]` 都能自动挖出。GET 模式会把请求体 JSON 转成 query string。
-
----
-
-## 考试守卫 · 课程题库 · 批量采集
+## 考试守卫
 
 ### 考试页只作答不交卷
 
@@ -134,116 +111,39 @@ chrome --pack-extension="<abs path>/cx-helper"
 
 判定逻辑在 `quiz.isExamPage()`，拦截在 `Q.tick` 收尾：`exam && cfg.exam.guard` 时只写状态、不调 `Q.submit()`。
 
-### 题库按课程分文件
-
-每个题目带 `course` 字段；导入时课程名取三级优先级：**输入框「本次导入归入课程」→ JSON 内的 `course` 字段 → 文件名**。
-
-设置页「课程题库」列出每门课的条数、复选框、导出、删除：
-
-- 取消勾选 = 该课程题库暂不参与匹配（同时刷两门课时很有用）；
-- 导出 = 只导出这门课的 JSON，天然形成「一课一 JSON」；
-- 匹配时先在本课程内找，找不到再全局兜底，避免两门课同名题串答案（`bank.find(question, preferCourse)`）。
-
-### 整门课批量采集
-
-在「作业 / 考试列表」页点面板「批量采集」（或设置页「启动批量采集」）：
-
-1. 扫描本页所有回看/作业/考试链接，写成导航队列存进 `chrome.storage`（上限 `collector.batchMaxPages`，默认 60）；
-2. 逐页跳转，每次加载后等题目渲染 → 抽「正确答案」→ 按课程入库 → 跳下一页；
-3. 全部跑完自动回列表页；中途随时「停止采集」，已入库的保留。
-
-队列按 `workId / examId / chapterId` 比对当前页，跨子域（mooc1 / mooc2 / i.chaoxing）照样续跑；用户自己跳到别处时只提示「待续」，不会乱跳。
-
-### 未批改页面进待办
-
-批量采集时如果某页**没有「正确答案」**（老师还没批改 / 只是答题记录），不会算白跑：
-
-- 记入 `cx_todo`：`{key, url, title, course, tries}`，按 `workId` 去重，同一页重复遇到只加 `tries`；
-- 面板状态栏多一段 `待办 N`；设置页「采集待办」列出标题、所属课程，可**打开**或**删**；
-- 老师批改后点「重跑待办」：以待办列表重建队列逐页重采，采到答案的自动移出，仍没批改的保留并累加尝试次数。
-
-入库成功后 `C.todo.remove(location.href)` 会自动清掉对应待办，不需要手动维护。
-
-### 题库答案冲突（版本 diff）
-
-任何一次写入只要命中同一道题但答案不同，都不再静默覆盖：
-
-| 来源 | 行为 |
-| --- | --- |
-| 采集器（`force: true`） | 正确答案权威，直接覆盖，日志提示覆盖了几条 |
-| AI / 外部题库回写 | 不覆盖，记入 `cx_conflicts`（旧答案 vs 新答案 + 来源） |
-| 导入 JSON / 文本（默认） | 不覆盖，记冲突；设置页勾「答案冲突时采用新答案」则改为覆盖 |
-
-设置页「题库冲突」逐条显示 `题干 旧 A → 新 B`，两个按钮 **用新 / 留旧**；也可以「全部采用新答案」「全部保留旧答案」「导出冲突」存档后再决定。冲突上限 300 条，超了自动丢最旧。
-
----
-
-## 题库格式
-
-**JSON**（`data/bank.seed.json` 同构）：
-
-```json
-{
-  "version": 2,
-  "course": "计算机网络",
-  "items": [
-    { "q": "OSI 参考模型共分为几层", "answer": "7", "type": "填空", "course": "计算机网络" },
-    { "q": "以下哪些属于面向对象的三大基本特征", "answer": "ABC", "type": "多选" },
-    { "q": "线程是 CPU 调度的最小单位", "answer": "对", "type": "判断" }
-  ]
-}
-```
-
-**文本**：
-
-```
-题目：二进制的基数是
-答案：B
-
-题目：HTTP 默认端口是
-答案：80
-类型：填空
-```
-
-答案宽容：`A` / `ABC` / `A,C` / `对` / `正确` / `T` / 选项原文 / 填空多空 `原子性|一致性`。
-
-匹配流程：归一化（全角转半角、去题号、去 `【单选题】`、去标点空格）→ 先本课程、再全局 → 精确命中 → Dice 二元组相似度（阈值 `0.82` 可调）→ 长度差超 45% 剪枝。
-
 ---
 
 ## 目录结构
 
 ```
 cx-helper/
-├── manifest.json                  MV3 清单（v1.5.5）
+├── manifest.json                  MV3 清单（v1.6.0）
 ├── icons/
-├── data/
-│   ├── bank.seed.json             种子题库（100 条）
-│   └── bank.sample.json           格式示例
 ├── dist/cx-helper.user.js         Tampermonkey 单文件
 ├── src/
-│   ├── background.js              AI 批量代答、外部题库代理、隔离世界跨帧中继
+│   ├── background.js              AI 批量代答、隔离世界跨帧中继、日志中枢
 │   ├── shared/defaults.js         默认配置 + 六家服务商预设
 │   ├── content/
-│   │   ├── boot.js                入口、指令总线、批量采集续跑
+│   │   ├── boot.js                入口、指令总线、生命周期
 │   │   ├── core/util.js           DOM/归一化/相似度/存储/URL 校验/跨 frame 通信
 │   │   ├── core/config.js         深度合并 + 热同步（内容脚本剥离明文密钥）
-│   │   ├── core/bank.js           课程分库 + 匹配 + 导入导出
-│   │   ├── core/solver.js         三通道调度（题库 → 外部 → AI 批量）
+│   │   ├── core/solver.js         AI 单通道调度（批量打包 + 会话内缓存）
+│   │   ├── core/net-hook.js       主世界网络观察器（world:MAIN，抓提交接口真实响应）
+│   │   ├── core/snapshot.js       页面结构快照（DOM 摘要 + 选择器 + 脱敏日志）
+│   │   ├── core/font-decode.js    动态字体反爬还原（TTF 字形反查）
 │   │   ├── modules/video.js       视频与弹窗题
-│   │   ├── modules/quiz.js        测验/作业/考试（两遍求解 + 考试守卫 + 复核定位）
-│   │   ├── modules/collector.js   单页采集 + 整门课批量队列
+│   │   ├── modules/quiz.js        测验/作业/考试（AI 求解 + 考试守卫 + 复核定位）
 │   │   ├── modules/nav.js         自动下一节
 │   │   ├── modules/reader.js      阅读任务点
-│   │   └── ui/panel.js|panel.css  悬浮面板（含复核清单）
+│   │   └── ui/panel.js|css        悬浮面板（Shadow DOM，含复核清单、八向缩放、暂停键、导出快照）
 │   └── popup/                     设置页（popup + options 同页）
 └── tools/
     ├── build-userscript.mjs       构建/校验 dist/cx-helper.user.js
     ├── make_icons.mjs
-    ├── selftest.mjs               DOM 垫片自检 + 183 条断言
+    ├── build-panel-css.mjs        由 panel.css 生成 panel-css.js（Shadow DOM 样式字符串）
+    ├── selftest.mjs               DOM 垫片自检 + 194 条断言
     ├── validate.mjs               manifest 与引用文件安全校验
     ├── preview-popup.html         设置页 400px 预览
-    ├── preview-popup-seeded.html  带示例题库的截图版
     └── preview-panel.html         面板预览（含考试复核）
 ```
 
@@ -258,23 +158,18 @@ node tools/validate.mjs && node tools/selftest.mjs
 ```
 manifest 校验通过：0 error / 0 warn
 LOAD  ok   …12 个模块全部加载
-ok    种子题库 ≥100 条 / 无重复 / 字段完整 / 题型合法
-ok    solver 走本地题库 → 80 / 容错题号 / 未命中 null / 缓存复用
-ok    课程分组数 = 3 / activeCount 随停用下降
-ok    停用课程后不匹配 / 其他课程不受影响 / 未分类恒可用
-ok    按课程导出只含该课 / 优先取当前课程答案
 ok    exam 页面识别 / 作业页不误判为考试
-ok    record 新增 added / 同答案 same / 异答案 conflict
-ok    旧答案未被静默覆盖 → 采用新答案后更新
-ok    force 直接覆盖（采集器权威）
-ok    导入冲突保留旧答案 / preferNew 覆盖旧答案
-ok    待办写入去重 / 按 workId 去重 / 采集成功移出 / 清空
 ok    mapAnswer 字母命中 / 文本兜底 / 无字母按位置 / 判断题语义
+ok    solver AI 结果命中 / 同题复用 AI 缓存不重复请求
+ok    题库模块文件已删除 / 源码中不再有题库调用点 / manifest 不再加载
+ok    默认配置已移除 bank / tiku / fuzzyThreshold
+ok    solver 只剩 AI 单通道 / 后台已移除外部题库查询函数
+ok    设置页已移除外部题库区块与题库管理 / AI 兜底成为唯一答题通道
 ──── 结果 ────
-模块加载：12/12    断言通过：183/183
+模块加载：14/14    断言通过：194/194
 ```
 
-`selftest.mjs` 先把 `boot.js` 的异步初始化 flush 掉再跑断言（否则 `bank.load()` 会覆盖测试数据），题库、课程过滤、冲突、待办、考试判定都是真跑逻辑，不是 mock。
+`selftest.mjs` 先把 `boot.js` 的异步初始化 flush 掉再跑断言（否则 `loadCfg()` 会覆盖测试数据），选项映射、考试判定、AI 求解链路都是真跑逻辑，不是 mock。
 
 ---
 
@@ -285,8 +180,6 @@ ok    mapAnswer 字母命中 / 文本兜底 / 无字母按位置 / 判断题语�
 - **考试页**：守卫保持开启；`exam.autoAnswer` 关掉可退化成「只看不答」。
 - **批量题数**：DeepSeek 6–8 题/次最优；4k 上下文模型降到 3–4。
 - **超时**：校园网慢就把 `ai.timeoutMs` 从 30000 提到 45000。
-- **模糊阈值**：改写多→0.75；答非所问→0.88。
-- **批量采集**：一次别超 60 页（`collector.batchMaxPages`），页间有 1.8s 渲染等待，别手动接管浏览器。
 
 ---
 
@@ -295,14 +188,6 @@ ok    mapAnswer 字母命中 / 文本兜底 / 无字母按位置 / 判断题语�
 **Q：考试页会不会自己交卷？** 守卫开启时不会：`Q.tick` 在 `exam && guard` 分支只写复核状态、不触发 `submit`。
 
 **Q：复核清单点了没反应？** 清单在顶层，题目在子 frame：点击走 `CXP.broadcast` 递归 postMessage，子 frame 收到 `cmd:scroll` 后调 `quiz.scrollTo`。若课程页把题目放在跨域更深层，只会日志提示而不会误跳。
-
-**Q：批量采集中途停了怎么办？** 队列在 storage 里，回列表页重新点「批量采集」会重建；也可以手动打开某个回看页点「抓答案」单页采。
-
-**Q：导入的题库全变成一门课了？** 检查是否在「本次导入归入课程」里填了值——它的优先级最高，会覆盖 JSON 里的 `course`。留空即用 JSON 或文件名。
-
-**Q：为什么导入了答案却没生效？** 大概率命中了冲突保护：同题答案不一致时默认保留旧答案。去设置页「题库冲突」逐条「用新」，或勾上「答案冲突时采用新答案」再导一次。
-
-**Q：待办一直清不掉？** 重跑时那一页仍然没有「正确答案」（老师还没批改），插件会保留并累加 `tries`；确实不想追就手动点「删」。
 
 **Q：DeepSeek 报 401/402？** Key 错或余额不足。**报超时？** 确认 baseUrl 带 `/v1`，并给过域名授权。
 
@@ -359,23 +244,23 @@ CX Helper v1.4.6 启动（扩展清单 v1.4.6）· mooc1.chaoxing.com/mycourse/s
 
 **Q：怎么知道插件在本页到底看到了什么？**
 
-面板点 **「扫描本页」**，日志会输出：
+面板头部点 **「导出快照」** 图标（设置页日志看板里的「页面快照」同效），下载的 `cx-snapshot-*.json` 里包含 iframe / 可滚容器 / 任务点块 / 翻页按钮等诊断信息：
 
 ```
-[扫描] 页面：study · mooc1.chaoxing.com/mycourse/studentstudy?chapterId=...
-[扫描] iframe：pan-yz.chaoxing.com/m-screen/v2/file_9543e1...（跨域，只能外层驱动）
-[扫描] 可滚容器：div.docArea 320/1860 | div.content 0/640
-[扫描] 任务点块：3 个，其中已完成 1 个
-[扫描] 翻页按钮：「下一页」a.nextPage
+页面：study · mooc1.chaoxing.com/mycourse/studentstudy?chapterId=...
+iframe：pan-yz.chaoxing.com/m-screen/v2/file_9543e1...（跨域，只能外层驱动）
+可滚容器：div.docArea 320/1860 | div.content 0/640
+任务点块：3 个，其中已完成 1 个
+翻页按钮：「下一页」a.nextPage
 ```
 
-把这几行发我，就能精确知道该改哪里。
+把这份 JSON 发我，就能精确知道该改哪里。
 
-**Q：题库里的答案是错的 / 题干答案错配怎么办？**
+**Q：AI 答得不准 / 答非所问怎么办？**
 
-1.4.9 起不用逐门取消勾选了：设置页「课程题库」区顶部有 **`启用本地题库`** 开关，关掉后本地题库完全不参与匹配，链路直接变成「外部题库 → AI」。
+先确认模型选对了（点「拉取模型」看列表，翻译/向量/语音类模型标了不能答题），再调「每批合并题数」：题少而慢调到 3–4，题多而漏答调到 8–10。
 
-配套的 AI 配置（设置页「AI 兜底答题」）：
+AI 配置（设置页「AI 兜底答题」）：
 
 | 字段 | DeepSeek 填法 |
 |---|---|
@@ -389,8 +274,8 @@ CX Helper v1.4.6 启动（扩展清单 v1.4.6）· mooc1.chaoxing.com/mycourse/s
 填完点 **「测试连通」**。启动时也会体检，Key 空着会直接在面板打红字：
 
 ```
-AI 已开启但 API Key 为空：题目只会在本地题库/外部题库里找，未命中就直接跳过。
-提示：本地题库仍参与匹配，题库里的错误答案会优先于 AI。题库内容不可靠时，把「启用本地题库」关掉
+AI 已开启但 API Key 为空：所有题目都不会作答。
+AI 未开启：所有题目都不会作答（设置页 → AI 兜底答题 可开启）
 ```
 
 **Q：填空题还是写不进去？**
@@ -470,7 +355,7 @@ AI 已开启但 API Key 为空：题目只会在本地题库/外部题库里找�
 
 提交判定看的是**页面真实状态**（每题是否真的选了/填了）。按日志分流：
 
-- `仍有 N 题未作答（第 x、y 题）` → 这几题题库没命中、AI 也没开。开 DeepSeek，或勾上「即使有未答题目也提交」
+- `仍有 N 题未作答（第 x、y 题）` → 这几题 AI 没答出来。开 DeepSeek，或勾上「即使有未答题目也提交」
 - `未找到提交按钮` → 该页是练习页没有提交入口，或按钮改版（看 `quiz.js` 的 `SUBMIT_SELECTORS`）
 - `点击提交后没检测到成功标记` → 还有必填项没填，或确认弹窗没点到；之后每轮自动重试，最多 3 次
 - 默认「有未答题目时不提交」是关键阀，想强制提交就勾「即使有未答题目也提交」
@@ -481,7 +366,7 @@ AI 已开启但 API Key 为空：题目只会在本地题库/外部题库里找�
 
 ## 安装状态监控
 
-装好之后想确认"扩展到底有没有真正跑起来、题库导没导、Key 填没填"，不用开 DevTools：
+装好之后想确认"扩展到底有没有真正跑起来、Key 填没填"，不用开 DevTools：
 
 ```bash
 node tools/browser-status.mjs          # 单次报告
@@ -504,7 +389,7 @@ ID     : clmnmdkhjdacieefnmcfdjhbgpaneaeo  （与本仓库路径一致）
   关键项 : AI 已启用 · deepseek/deepseek-chat · Key 未填
            倍速 2x · 考试守卫 开
 
-待完善 : 题库未导入 / DeepSeek Key 未填
+待完善 : AI 的 API Key 未填
 ```
 
 原理（不装任何依赖）：
@@ -517,6 +402,7 @@ ID     : clmnmdkhjdacieefnmcfdjhbgpaneaeo  （与本仓库路径一致）
 
 完整变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
+- `1.6.0` **移除本地题库与外部题库**，答题链路简化为 AI 单通道：删除 `core/bank.js`（课程分库 / 匹配 / 导入导出）与 `modules/collector.js`（答案采集 / 批量遍历 / 待办），删除后台 `queryTiku` 外部题库代理与设置页「外部题库接口」「课程题库」「题库冲突」「采集待办」区块；AI 成为唯一答题通道，保留批量打包与会话内缓存以省 token；启动体检与面板统计文案同步调整；新增 8 条反向断言锁死移除结果；新增主世界提交响应观察器（net-hook.js，world:MAIN）与提交判定改造、面板 Shadow DOM 隔离（panel-css.js 由 panel.css 生成）、浮窗按 Unipus 工作台风格改版（Apple HIG 毛玻璃 + 中性代号 Helper）、页面结构快照导出（snapshot.js）；自检 194 条断言。
 - `1.5.5` 提交确认链路修复（跨 frame 顶层确认框代理 + 确认弹窗容器白名单）、学习通内联字体反爬明文还原、设置页运行日志看板（实时汇总页面与后台日志、级别筛选、搜索、脱敏、导出）、AI 兜底「拉取模型」下拉（自动标记翻译/向量/语音等不可答题模型）、悬浮窗八向缩放与拖拽性能优化、悬浮窗一键暂停键；修复 `Cannot access 'questions' before initialization` TDZ 崩溃与服务商 400（`role must be in [user, assistant]`）自动降级重试；自检 231 条断言。
 - `1.5.4` 防御性安全加固、权限收窄、稳定性与构建工具链修复（移除 `browser-status.mjs --json` 原始存储转储、禁止扩展失败降级宿主 `localStorage`、密钥独立存储 `cx_secrets`、油猴 `GM_getValue/GM_setValue` 沙箱、隔离世界跨帧通信与白名单、收窄权限与防点击劫持、发布脚本与 CI 同步校验；自检 183 条断言）。
 - `1.5.3` 深度排障修复：mooc2 选中态、顶层面板状态同步、防误提交、AI/题库健壮性与跨 iframe 采集。
@@ -529,7 +415,7 @@ ID     : clmnmdkhjdacieefnmcfdjhbgpaneaeo  （与本仓库路径一致）
 ## 开发
 
 ```bash
-node tools/selftest.mjs            # 逻辑自检（DOM 垫片 + 183 条断言）
+node tools/selftest.mjs            # 逻辑自检（DOM 垫片 + 194 条断言）
 node tools/validate.mjs            # manifest 与安全/引用文件校验
 node tools/build-userscript.mjs    # 生成 dist/cx-helper.user.js
 node tools/build-userscript.mjs --check  # 校验 dist 与源码同步

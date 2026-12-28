@@ -2,6 +2,70 @@
 
 本项目遵循语义化版本（`主.次.修订`）。所有时间均为本地发布日。
 
+## 1.6.0 · 移除本地题库与外部题库，答题链路简化为 AI 单通道
+
+**移除本地题库**
+
+- **删除 `src/content/core/bank.js`**（484 行）：课程分库、精确 + Dice 二元组模糊匹配、JSON / 文本导入导出、答案冲突裁决、待补清单等能力整体移除。
+- **删除 `src/content/modules/collector.js`**（416 行）：该模块的唯一产出目标就是往题库写答案，题库移除后失去存在意义，一并删除（单页采集、整门课批量遍历、采集待办）。
+- **删除 `data/bank.seed.json` / `bank.sample.json`**：种子题库与格式示例随题库一起移除。
+- **移除 `cx_bank` / `cx_bank_off` / `cx_conflicts` / `cx_pending` / `cx_todo` / `cx_batch` 存储键**及相关读写逻辑。
+
+**移除外部题库**
+
+- **删除后台 `queryTiku`（`background.js`，80 行）**：TikuAdapter / 8060 适配器代理、`{{q}}` 占位模板、请求体拼装与 JSON 转义、GET 转 query string、URL 校验与域名授权检查一并移除。
+- **删除 `cx_tiku_query` 消息通道**：`ALLOWED_CMDS` 在内容脚本与后台双侧同步去掉 `collect` 与 `collect` 相关命令。
+- **删除设置页「外部题库接口」区块**（地址 / 方法 / 请求体模板 / 测试接口）及配套的密钥字段 `tikuHeaders`。
+- **删除设置页「课程题库」「题库冲突」「采集待办」「批量采集」区块**与 `bindBank` / `bindTiku` / `bindBatch` / `bindTodo` / `bindConflicts` / `renderCourses` / `renderConflicts` 等约 300 行逻辑。
+
+**答题链路重构**
+
+- **AI 成为唯一通道（`solver.js` 重写）**：三通道级联调度简化为 AI 单通道。整页题目直接按 `batchSize`（默认 6 题/次）打包送 AI，省掉「先查题库再问 AI」的两轮遍历。
+- **保留会话内缓存（`aiCache`）**：同一题在本次会话内不重复请求 AI；AI 配置（服务商 / baseUrl / 模型）变更时缓存自动失效重算。
+- **答案不再回写题库**：AI 返回结果直接用于作答，不再持久化到 storage。
+- **统计结构调整**：`solver.stats` 由 `{bank, tiku, ai, miss}` 简化为 `{ai, miss}`，面板状态栏与 `S.summary()` 同步。
+
+**文案与配置同步**
+
+- **启动体检（`boot.js`）**：AI 未开或 Key 为空时，提示改为「所有题目都不会作答」，不再提「本地题库 / 外部题库」。
+- **设置页文案**：「题库未命中时盲猜」改为「AI 未答出时盲猜」；删除已无意义的「模糊匹配阈值」。
+- **默认配置（`defaults.js`）**：移除 `bank` / `tiku` / `fuzzyThreshold` / `collector` 四组配置项。
+- **配置清洗（`config.js` / `background.js`）**：加载旧配置时主动 `delete c.bank` / `delete c.tiku`，并清理历史遗留的 `tikuHeaders` 密钥，避免旧配置复活已移除的功能。
+- **安装状态监控（`browser-status.mjs`）**：待完善项由「题库未导入」改为「AI 的 API Key 未填」。
+
+**作业提交响应观察（新增）**
+
+- **主世界网络观察器（`src/content/core/net-hook.js`）**：以 `world: "MAIN"`、`document_start` 注入所有 frame，包住页面自身的 `XMLHttpRequest`（jQuery.ajax 走这里）与 `fetch`，识别 `/work/addStudentWork` / `/work/submitWork` / `/exam/*submit` 提交接口。实测学习通响应：成功 `{"status":true,"msg":"success!","stuStatus":4,"url":"..."}`，被拒 `{"status":false,"msg":"原因"}`，`stuStatus=5` 表示页面还要点一次确认弹窗。观察器解析后通过 `window.postMessage({__cxpNet:1,kind:'work-submit',...})` 回传给隔离世界，并识别 HTTP 429 / 「频繁 / 稍后」类文案标注疑似限流。
+- **提交判定升级（`quiz.js` / `boot.js`）**：`boot.js` 监听 `__cxpNet` 消息写入 `CXP.netResult` 并打日志；`Q.submit()` 点击前清空旧结果、以点击时刻为界只认本次响应，成功即直接判定提交成功（不再依赖 DOM「提交成功」文案），`status:false` 时直接带出服务端 `msg`；`stuStatus=5` 时继续轮询点确认弹窗等待第二条响应。`planSubmit` 失败日志附带服务端原因，疑似限流时停止本轮自动重试。
+- **兼容面**：`manifest.json` 的 `minimum_chrome_version` 提到 111（`world:MAIN` 的最低要求）；userscript 构建纳入 `net-hook.js` 并新增 `@grant unsafeWindow`，在 Tampermonkey 里同样能挂到页面真实 XHR/fetch。
+
+**面板 Shadow DOM 隔离**
+
+- **面板迁入 Shadow DOM（`panel.js` / `panel.css` / `panel-css.js`）**：宿主仍为页面里的 `#cxp-panel`（布局关键属性内联钉死，避免被页面样式表命中），内部结构全部放进 `attachShadow({mode:'open'})`；样式改由 Shadow 内 `<style>` 注入，`panel.css` 选择器全部改写为 `:host` / 面板内作用域，并加 `:host { all: initial }` 与盒模型重置，页面样式进不来、面板样式也不泄出。
+- **样式源文件与产物同步**：新增 `tools/build-panel-css.mjs`（`npm run css`）把 `panel.css` 生成 `panel-css.js`（`CXP.PANEL_CSS`）；`manifest.json` 不再做 document 级 css 注入；`validate.mjs` / `selftest.mjs` 校验二者一致。
+- **`inPanel` 穿透影子边界（`util.js`）**：元素在影子树内时沿 `getRootNode().host` 上溯识别面板元素，保持页面扫描过滤逻辑不变；`panel.js` 内部查询统一走 `P.shadow`。
+
+**页面结构快照导出**
+
+- **快照模块（`src/content/core/snapshot.js`）**：`CXP.snapshot.collect()` 汇总页面信息、env、各 frame 概况（同源逐层）、关键选择器命中数、DOM 骨架摘要（限深限量、跳过脚本与面板自身）、各模块运行状态（quiz/video/solver/最近一次提交响应）、配置（`ai.apiKey` 置空、保留 `hasKey`）与最近 100 条日志；`download()` 导出 `cx-snapshot-<时间>.json`。脱敏覆盖 `Bearer` / `sk-` / `apiKey` / `token` 等。
+- **两个入口**：面板底栏「导出快照」按钮（`#cxp-snap`）；设置页日志看板新增「页面快照」按钮，经 `cx_snapshot` 消息向当前标签页顶层 frame 拉取后下载；`boot.js` 新增 `cx_snapshot` 消息处理。
+
+**浮窗视觉改版（参考 Unipus 工作台的 Apple HIG 毛玻璃语言）**
+
+- **重做浮窗外观（`panel.css` / `panel.js`）**：浅色毛玻璃面板（`rgba(246,246,248,.90)` + `blur(28px) saturate(1.85)`、18px 圆角、层叠投影）；头部为浅色磨砂工具条：黑曜石圆角品牌图标 + 标题「Helper」+ 版本胶囊 + 页面类型胶囊 + 圆形暂停 / 折叠按钮；标题栏移除原作者署名 `xeit` 与 `CX Helper` 字样，改用中性代号 `Helper`。
+- **重排结构与控件**：状态行（带光环的状态点 + 状态文本）独立成行；考试复核为淡红警示卡；日志改为 macOS 控制台深色面（等宽字体，警告黄 / 错误红）；底栏只保留整行蓝色主按钮「立即答题」；折叠态收成胶囊（隐藏状态行与主体，仅留图标 + 标题 + 头部图标按钮 + 展开）。
+- **头部图标按钮**：设置（齿轮）与导出快照（下载）从底栏移到头部工具条，做成与暂停 / 折叠一致的 26px 圆形图标按钮，排在暂停键左侧；版本 / 页面类型胶囊允许收缩省略，窄面板下头部不溢出。
+- **移除手动「立即提交 / 扫描本页」按钮**：底栏不再提供这两个手动入口，对应点击处理与图标一并删除；自动答题链路中的自动提交、顶层确认框代理等能力不受影响，`cmd: submit / scan` 的底层消息仍保留。面板状态白名单里的 `batch` 采集键同步清理。
+- **移除快捷控制卡片**：按个性化需求删除浮窗内的快捷开关（自动播放 / 静音 / 弹窗题 / 下一节 / 自动答题）与倍速滑杆；这些选项仍在设置页可调，浮窗主体只保留考试复核卡、日志区与底部动作按钮。
+- **浮窗日志精简**：过滤启动文案（每个 frame 一条）、配置热重载、面板挂载、接管 video、字体还原就绪、关弹窗/切章跳过提示等例行 `info` 噪声；`warn` / `error` 始终保留；过滤只在面板侧生效，设置页日志看板仍收全量日志。
+- **宿主布局修正**：`#cxp-panel` 的内联样式由 `display:block` 改为 `display:flex; flex-direction:column`，修复手动定高时底部按钮区被挤出可视区的问题（此前 `:host` 的 flex 列布局被内联样式覆盖）；`showStale` 改为把上下文失效横幅插到 `.cxp-body` 首位以适配新状态行结构。
+
+**测试**
+
+- 自检断言由 231 条重整为 **195 条**（移除题库 / 采集相关用例，新增 8 条反向断言锁死移除结果，8 条 net-hook 静态与行为用例：成功 / 被拒 / stuStatus=5 / 非提交接口不拦截，10 条 Shadow DOM 面板隔离与页面快照用例，3 条浮窗日志与头部按钮用例：日志精简 ×2、头部图标按钮、移除手动提交 / 扫描按钮）。
+- `tools/validate.mjs` 增加全量扫描，源码中若重新出现 `CXP.bank` / `CXP.collector` / `cx_tiku_query` / `cx_bank` / `cx_conflicts` 即报错拦截；并校验 `world:MAIN` 的 `net-hook.js` 注入项。
+- `tools/validate.mjs` 0 error / 0 warn；`dist/cx-helper.user.js` 重新构建（15 个模块），与源码保持严格同步。
+
 ## 1.5.5 · 提交通道修复、字体反爬还原、日志看板、悬浮窗交互升级与 AI 兼容加固
 
 **提交确认链路（学习通「提交未成功」根因）**

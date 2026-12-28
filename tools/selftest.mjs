@@ -158,84 +158,7 @@ check('similar 同题不同空格',
 const s1 = CXP.similar(CXP.norm('OSI 参考模型共有几层'), CXP.norm('TCP 三次握手的目的'));
 check('similar 不同题低分', s1 < 0.5, true);
 
-check('bank.find 精确命中', (() => {
-  CXP.bank.items = [{ q: 'OSI 参考模型共有几层', answer: 'C', type: '单选' }];
-  CXP.bank.stats = { hit: 0, miss: 0, ai: 0 };
-  CXP.cfg = { fuzzyThreshold: 0.82 };
-  const r = CXP.bank.find('1、OSI参考模型共有几层（ ）');
-  return r ? r.answer : null;
-})(), 'C');
-
-check('bank.find 模糊命中', (() => {
-  CXP.bank.items = [{ q: '以下哪个不是面向对象的基本特征：封装、继承、多态、编译', answer: 'D', type: '单选' }];
-  const r = CXP.bank.find('以下哪个不是面向对象的基本特征 封装 继承 多态 编译');
-  return r ? r.answer : null;
-})(), 'D');
-
-check('bank.find 无关题目不误命中', (() => {
-  CXP.bank.items = [{ q: 'OSI 参考模型共有几层', answer: 'C', type: '单选' }];
-  return CXP.bank.find('简述 TCP 三次握手的过程');
-})(), null);
-
-check('parsePlain 文本题库解析', (() => {
-  const txt = '题目：HTTP 默认端口是多少\n答案：80\n类型：填空\n\n题目：二进制的基数是\n答案：B';
-  return CXP.bank.parsePlain(txt).map((i) => i.q + '=' + i.answer);
-})(), ['HTTP 默认端口是多少=80', '二进制的基数是=B']);
-
 check('pageKind 识别学习页', CXP.pageKind(), 'study');
-
-/* ---------------- 种子题库 ---------------- */
-const seed = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/bank.seed.json'), 'utf8'));
-
-check('种子题库 ≥100 条', seed.items.length >= 100, true);
-check('种子题库无重复', new Set(seed.items.map((i) => CXP.norm(i.q))).size === seed.items.length, true);
-check('种子题库字段完整', seed.items.every((i) => i.q && i.answer && i.type), true);
-check('种子题库题型合法',
-  seed.items.every((i) => ['单选', '多选', '判断', '填空'].indexOf(i.type) >= 0), true);
-
-/* ---------------- solver 三通道优先级 ---------------- */
-CXP.bank.items = seed.items.map((i) => Object.assign({}, i));
-CXP.cfg = { fuzzyThreshold: 0.82, tiku: { enabled: false }, ai: { enabled: false, batchSize: 6 } };
-
-const r1 = await CXP.solver.solveOne({ question: 'HTTP 协议默认使用的端口号是', kind: '填空' });
-check('solver 走本地题库', r1 && r1.source, '本地题库');
-check('solver 取到正确值', r1 && String(r1.answer), '80');
-
-const r2 = await CXP.solver.solveOne({ question: '完全不相干的题目 XYZABC 12345', kind: '单选' });
-check('solver 未命中返回 null', r2, null);
-
-const r3 = await CXP.solver.solveOne({ question: '12、HTTP协议默认使用的端口号是（  ）', kind: '填空' });
-check('solver 容错题号与空格', r3 && String(r3.answer), '80');
-
-check('solver 统计记录本地命中', CXP.solver.stats.bank >= 1, true);
-check('solver 同题复用缓存', CXP.solver.stats.bank === 1, true);
-
-/* ---------------- 课程分库 ---------------- */
-CXP.bank.items = [
-  { q: 'TCP 三次握手的第二步服务器返回什么标志位', answer: 'A', type: '单选', course: '计算机网络' },
-  { q: '数据库事务隔离级别中可重复读解决了什么问题', answer: 'B', type: '单选', course: '数据库原理' },
-  { q: '公共题目：十六进制的基数是', answer: 'C', type: '单选', course: '' }
-];
-CXP.bank.disabled = [];
-
-check('课程分组数 = 3', CXP.bank.courses().length, 3);
-check('activeCount 初始 = 3', CXP.bank.activeCount(), 3);
-
-await CXP.bank.setCourseEnabled('数据库原理', false);
-check('停用课程后不匹配', CXP.bank.find('数据库事务隔离级别中可重复读解决了什么问题'), null);
-check('其他课程不受影响', (CXP.bank.find('TCP 三次握手的第二步服务器返回什么标志位') || {}).answer, 'A');
-check('未分类恒可用', (CXP.bank.find('公共题目：十六进制的基数是') || {}).answer, 'C');
-check('activeCount 随停用下降', CXP.bank.activeCount(), 2);
-
-await CXP.bank.setCourseEnabled('数据库原理', true);
-check('重新启用后命中', (CXP.bank.find('数据库事务隔离级别中可重复读解决了什么问题') || {}).answer, 'B');
-check('按课程导出只含该课', JSON.parse(CXP.bank.exportJson('数据库原理')).items.length, 1);
-
-CXP.bank.items.push({ q: '本课程同名题目内容', answer: 'X', type: '单选', course: '计算机网络' });
-CXP.bank.items.push({ q: '本课程同名题目内容', answer: 'Y', type: '单选', course: '数据库原理' });
-check('优先取当前课程答案', (CXP.bank.find('本课程同名题目内容', '数据库原理') || {}).answer, 'Y');
-check('不指定课程时命中任意一条',
-  ['X', 'Y'].indexOf((CXP.bank.find('本课程同名题目内容') || {}).answer) >= 0, true);
 
 /* ---------------- 考试页判定 ---------------- */
 const sLoc = sandbox.location;
@@ -244,54 +167,6 @@ check('exam 页面识别', CXP.quiz.isExam(), true);
 sLoc.href = 'https://mooc1.chaoxing.com/work/doHomeWorkNew?workId=1';
 check('作业页不误判为考试', CXP.quiz.isExam(), false);
 sLoc.href = 'https://mooc1.chaoxing.com/mycourse/studentstudy?chapterId=1';
-
-/* ---------------- 题库冲突（版本 diff） ---------------- */
-CXP.bank.conflicts = [];
-const rAdd = await CXP.bank.record('冲突测试题：HTTP 端口是多少', '80', '填空', '计算机网络', { source: 'test' });
-check('record 新增返回 added', rAdd, 'added');
-
-const rSame = await CXP.bank.record('冲突测试题：HTTP 端口是多少', '80', '填空');
-check('相同答案不算冲突', rSame, 'same');
-
-const rConf = await CXP.bank.record('冲突测试题：HTTP 端口是多少', '8080', '填空');
-check('不同答案记为冲突', rConf, 'conflict');
-check('冲突进入清单', CXP.bank.conflicts.length, 1);
-check('旧答案未被静默覆盖', (CXP.bank.find('冲突测试题：HTTP 端口是多少') || {}).answer, '80');
-
-await CXP.bank.resolveConflict(0, true);
-check('采用新答案后题库更新', (CXP.bank.find('冲突测试题：HTTP 端口是多少') || {}).answer, '8080');
-check('冲突清单清空', CXP.bank.conflicts.length, 0);
-
-const rForce = await CXP.bank.record('冲突测试题：HTTP 端口是多少', '443', '填空', '', { force: true, source: 'collect' });
-check('force 直接覆盖（采集器权威）', rForce, 'updated');
-check('force 后答案已变', (CXP.bank.find('冲突测试题：HTTP 端口是多少') || {}).answer, '443');
-
-await CXP.bank.import(JSON.stringify({ course: '测试课', items: [{ q: '冲突测试题：HTTP 端口是多少', answer: '22' }] }));
-check('导入冲突保留旧答案', (CXP.bank.find('冲突测试题：HTTP 端口是多少') || {}).answer, '443');
-check('导入冲突进入清单', CXP.bank.conflicts.length, 1);
-
-await CXP.bank.import(JSON.stringify({ items: [{ q: '冲突测试题：HTTP 端口是多少', answer: '22' }] }), { preferNew: true });
-check('preferNew 覆盖旧答案', (CXP.bank.find('冲突测试题：HTTP 端口是多少') || {}).answer, '22');
-
-/* ---------------- 采集待办 ---------------- */
-await CXP.collector.todo.load();
-await CXP.collector.todo.clear();
-
-const t1 = await CXP.collector.todo.add('https://mooc1.chaoxing.com/work/doHomeWorkNew?workId=111', { title: '作业一', course: '计算机网络' });
-const t2 = await CXP.collector.todo.add('https://mooc1.chaoxing.com/work/doHomeWorkNew?workId=111', { title: '作业一' });
-check('待办首次写入', t1, true);
-check('同页重复写入被去重', t2, false);
-check('待办条数 = 1', CXP.collector.todo.list.length, 1);
-
-await CXP.collector.todo.add('https://mooc1.chaoxing.com/work/doHomeWorkNew?workId=222&from=list', { title: 'A' });
-await CXP.collector.todo.add('https://mooc1.chaoxing.com/work/doHomeWorkNew?workId=222&x=2', { title: 'B' });
-check('按 workId 去重（query 不同仍算同页）', CXP.collector.todo.list.length, 2);
-
-await CXP.collector.todo.remove('https://mooc1.chaoxing.com/work/doHomeWorkNew?workId=111&other=1');
-check('采集成功移出待办', CXP.collector.todo.list.length, 1);
-
-await CXP.collector.todo.clear();
-check('清空待办', CXP.collector.todo.list.length, 0);
 
 /* ---------------- 选项映射（v1.4.1 修复：无字母皮肤 + 文本兜底） ---------------- */
 const OPTS = [
@@ -488,22 +363,6 @@ check('受控组件：原生 setter 能绕过拦截写入',
   CXP.quiz.fillBlanksOf(makeBlankRoot(() => controlled), '丙'), true);
 check('受控组件写入后回读到值', controlled.__native, '丙');
 
-/* ---------------- v1.4.9：本地题库总开关 ---------------- */
-const QUESTION_X = '液压泵的排量是指什么';
-CXP.cfg.fuzzyThreshold = 0.82;
-CXP.cfg.tiku = { enabled: false };
-CXP.bank.items = [{ q: QUESTION_X, answer: 'A', course: '', type: '单选' }];
-
-CXP.cfg.bank = { enabled: false };
-check('关掉本地题库后不参与匹配',
-  await CXP.solver.solveOne({ question: QUESTION_X, course: '' }), null);
-
-CXP.cfg.bank = { enabled: true };
-const bankHit = await CXP.solver.solveOne({ question: QUESTION_X, course: '' });
-check('打开本地题库后能命中', bankHit && bankHit.source, '本地题库');
-
-check('bank.enabled 默认开启', sandbox.CX_DEFAULTS.bank.enabled, true);
-
 /* ---------------- v1.5.0：文档/PPT 自动刷 + 任务点完成即切章 ---------------- */
 check('reader.scan 返回诊断行', Array.isArray(CXP.reader.scan()), true);
 check('reader.scan 含 iframe 行',
@@ -528,40 +387,6 @@ check('路径含 m-screen 也识别为文档帧', CXP.reader.isDocFrame(), true)
 
 setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
 check('普通章节页不是文档帧', CXP.reader.isDocFrame(), false);
-
-/* ---------------- 回归：题库缓存与跨页面同步 ---------------- */
-const cachedQuestion = '同题在不同课程使用不同答案';
-CXP.bank.items = [
-  { q: cachedQuestion, answer: 'A', course: '课程甲' },
-  { q: cachedQuestion, answer: 'B', course: '课程乙' }
-];
-CXP.bank.disabled = [];
-const solveIn = (course) => CXP.solver.solveOne({ question: cachedQuestion, course });
-check('课程甲首次缓存自己的答案', (await solveIn('课程甲'))?.answer, 'A');
-check('换课后不会复用其他课程的答案', (await solveIn('课程乙'))?.answer, 'B');
-CXP.cfg.bank.enabled = false;
-check('题库关闭后不复用历史命中', await solveIn('课程甲'), null);
-CXP.cfg.bank.enabled = true;
-await CXP.bank.setCourseEnabled('课程甲', false);
-check('停用课程后缓存让位给仍启用的题库', (await solveIn('课程甲'))?.answer, 'B');
-CXP.bank.items[1].answer = 'C';
-await CXP.bank.persist();
-check('改正题库后读到最新答案', (await solveIn('课程甲'))?.answer, 'C');
-
-CXP.bank.applyStorageChanges({ cx_bank_off: { newValue: [] } });
-CXP.bank.applyStorageChanges({ cx_bank_off: { newValue: ['课程甲', '课程乙'] } });
-check('连续两次设置更新均立即生效', await solveIn('课程甲'), null);
-CXP.bank.applyStorageChanges({ cx_bank_off: { newValue: [] } });
-CXP.bank.applyStorageChanges({ cx_bank: { newValue: { items: [null, { q: cachedQuestion, answer: 'D', course: '课程甲' }] } } });
-check('收到题库变更时更新最新答案', (await solveIn('课程甲'))?.answer, 'D');
-CXP.bank.applyStorageChanges({ cx_bank: {} });
-check('存储中的题库被删除后清除内存中的题库', await solveIn('课程甲'), null);
-
-const longPrefix = '具有相同前缀的题干'.repeat(18);
-const questions = ['询问条件一', '询问条件二'].map((ending, i) => ({ q: longPrefix + ending, answer: String(i + 1) }));
-CXP.bank.applyStorageChanges({ cx_bank: { newValue: { items: questions } } });
-const answers = await Promise.all(questions.map(({ q }) => CXP.solver.solveOne({ question: q })));
-check('长题干后缀不同不会命中同一个缓存条目', answers.map((r) => r?.answer), ['1', '2']);
 
 /* ---------------- 回归：文档查看器滚动与翻页节流 ---------------- */
 const realQueryAll = document.querySelectorAll;
@@ -798,51 +623,12 @@ setLocation('mooc1.chaoxing.com', '/ananas/modules/pdf/index.html');
 check('ananas/modules/pdf 识别为文档帧', CXP.reader.isDocFrame(), true);
 setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
 
-/* 8) collector 填空提取不把 HTTP 截成 H、支持多空与 True 大小写 */
-{
-  const prevQA = document.querySelectorAll;
-  try {
-    const qHttp = Object.assign(makeEl('div'), {
-      innerText: '1. 【填空题】万维网使用的应用层协议是 正确答案：HTTP 解析：超文本传输协议',
-      querySelector: () => Object.assign(makeEl('div'), { innerText: '1. 【填空题】万维网使用的应用层协议是' })
-    });
-    const qMultiBlank = Object.assign(makeEl('div'), {
-      innerText: '2. 【填空题】数据库事务的 ACID 特性前两项是 正确答案：(1) 原子性 (2) 一致性 我的答案：略',
-      querySelector: () => Object.assign(makeEl('div'), { innerText: '2. 【填空题】数据库事务的 ACID 特性前两项是' })
-    });
-    const qJudge = Object.assign(makeEl('div'), {
-      innerText: '3. 【判断题】TCP 是面向连接的协议 正确答案：True 我的答案：False',
-      querySelector: () => Object.assign(makeEl('div'), { innerText: '3. 【判断题】TCP 是面向连接的协议' })
-    });
-    document.querySelectorAll = (sel) => sel.indexOf('.questionLi') >= 0 ? [qHttp, qMultiBlank, qJudge] : [];
-    const extracted = CXP.collector.extract();
-    check('collector 填空题不把 HTTP 误截为 H', extracted[0] && extracted[0].answer, 'HTTP');
-    check('collector 填空题多空合并为 | 分隔', extracted[1] && extracted[1].answer, '原子性|一致性');
-    check('collector 判断题大小写 True 识别为 对', extracted[2] && extracted[2].answer, '对');
-  } finally {
-    document.querySelectorAll = prevQA;
-  }
-}
-
-/* 9) bank 导入课程优先级（输入框 > JSON > 文件名）+ 冲突不污染旧课程 + parsePlain 选项 A: 不串台 */
-CXP.bank.items = [];
-CXP.bank.conflicts = [];
-await CXP.bank.import(JSON.stringify({ course: 'JSON课程', items: [{ q: '优先级测试题一', answer: 'A', course: '条目课程' }] }),
-  { forceCourse: '输入框课程', course: '文件名课程' });
-check('bank.import forceCourse 优先级高于 JSON/条目课程', CXP.bank.items[0] && CXP.bank.items[0].course, '输入框课程');
-
-await CXP.bank.import(JSON.stringify({ course: '别课', items: [{ q: '优先级测试题一', answer: 'B' }] }), { preferNew: false });
-check('bank.import 冲突拒收时不污染旧条目的课程归属', CXP.bank.items[0] && CXP.bank.items[0].course, '输入框课程');
-
-check('parsePlain 选项行 A:/B: 不干扰后续明确答案行',
-  CXP.bank.parsePlain('题目：Python 定义函数关键字\nA：def\nB：func\n答案：A')[0]?.answer, 'A');
-
-/* 10) solver AI 缓存：关闭本地题库后同题不重复请求 AI */
+/* 10) solver AI 缓存：同题不重复请求 AI */
 {
   const prevSend = CXP.send;
   let aiCalls = 0;
   try {
-    CXP.cfg = { fuzzyThreshold: 0.82, bank: { enabled: false }, tiku: { enabled: false }, ai: { enabled: true, batchSize: 6, provider: 'deepseek', model: 'deepseek-chat', baseUrl: 'https://api.deepseek.com/v1' } };
+    CXP.cfg = { ai: { enabled: true, batchSize: 6, provider: 'deepseek', model: 'deepseek-chat', baseUrl: 'https://api.deepseek.com/v1' } };
     CXP.solver.clearCache();
     CXP.send = async (msg) => {
       if (msg.type === 'cx_ai_answer') {
@@ -853,14 +639,14 @@ check('parsePlain 选项行 A:/B: 不干扰后续明确答案行',
     };
     const a1 = await CXP.solver.solveMany([{ idx: 0, question: 'AI缓存防重放测试题', kind: '单选' }]);
     const a2 = await CXP.solver.solveMany([{ idx: 0, question: 'AI缓存防重放测试题', kind: '单选' }]);
-    check('solver 关闭本地题库时 AI 结果命中', a1.get(0)?.answer, 'C');
-    check('solver 关闭本地题库时同题复用 AI 缓存不重复请求', [a2.get(0)?.answer, aiCalls], ['C', 1]);
+    check('solver AI 结果命中', a1.get(0)?.answer, 'C');
+    check('solver 同题复用 AI 缓存不重复请求', [a2.get(0)?.answer, aiCalls], ['C', 1]);
   } finally {
     CXP.send = prevSend;
   }
 }
 
-/* 11) background.js 独立 VM 自检：AI 响应解析 + 外部题库提取 + baseUrl 规范化 + 安全守卫 */
+/* 11) background.js 独立 VM 自检：AI 响应解析 + baseUrl 规范化 + 安全守卫 */
 {
   let bg = null;
   let onMessageCb = null;
@@ -1142,11 +928,6 @@ check('parsePlain 选项行 A:/B: 不干扰后续明确答案行',
     !CXP.isTrustedOrigin('https://evil.com') &&
     !CXP.isTrustedOrigin('null'), true);
 
-  /* 待办拒绝写入非学习通链接 */
-  await CXP.collector.todo.clear();
-  check('todo.add 拦截非法钓鱼/javascript URL',
-    await CXP.collector.todo.add('https://evil.com/?r=chaoxing.com', { title: 'x' }), false);
-
   /* 面板 remote 状态键白名单 */
   CXP.panel.remote = { video: null, exam: null, batch: null };
   CXP.panel.setStatus('evilKey', 'injected');
@@ -1193,32 +974,6 @@ check('parsePlain 选项行 A:/B: 不干扰后续明确答案行',
     sandbox.GM_getValue = prevGmGet;
     sandbox.GM_setValue = prevGmSet;
   }
-
-  /* bank 落盘剥离 _k + 导入批次 Map 去重 + 稳定冲突键裁决 */
-  CXP.bank.items = [];
-  CXP.bank.conflicts = [];
-  await CXP.bank.import(JSON.stringify({
-    items: [
-      { q: '落盘去缓存键测试题', answer: 'A' },
-      { q: '落盘去缓存键测试题', answer: 'A' }
-    ]
-  }));
-  const rawSavedBank = JSON.parse(store.get('cx_bank') || '{}');
-  check('bank.import 批内重复题目被去重', CXP.bank.items.length, 1);
-  check('bank.persist 落盘不包含运行期 _k 字段',
-    Array.isArray(rawSavedBank.items) && rawSavedBank.items.length === 1 && !('_k' in rawSavedBank.items[0]), true);
-  check('bank.exportJson 导出不包含运行期 _k 字段',
-    !('_k' in JSON.parse(CXP.bank.exportJson()).items[0]), true);
-
-  await CXP.bank.record('冲突键测试一', 'A', '单选');
-  await CXP.bank.record('冲突键测试一', 'B', '单选');
-  await CXP.bank.record('冲突键测试二', 'C', '单选');
-  await CXP.bank.record('冲突键测试二', 'D', '单选');
-  const targetKey = CXP.bank.conflictKey(CXP.bank.conflicts[1]);
-  CXP.bank.conflicts.unshift({ q: '前置插入的干扰冲突', oldAnswer: 'X', newAnswer: 'Y', source: 'test', t: Date.now() });
-  await CXP.bank.resolveConflict(targetKey, true);
-  check('resolveConflict 按稳定规范化键裁决不受数组位移影响',
-    (CXP.bank.find('冲突键测试二') || {}).answer, 'D');
 }
 
 /* 字体反爬还原：参考表完整性 + CXP.text 同步替换 */
@@ -1327,7 +1082,7 @@ check('parsePlain 选项行 A:/B: 不干扰后续明确答案行',
     panelJs.includes("cmd: next ? 'pause' : 'resume'"), true);
 
   check('暂停态样式存在（警示色 + 按钮高亮）',
-    panelCss.includes('.cxp-pause.on') && panelCss.includes('#cxp-panel.cxp-paused'), true);
+    panelCss.includes('.cxp-pause.on') && panelCss.includes(':host(.cxp-paused)'), true);
 
   check('自动化循环在暂停时全部停摆',
     /cfg\.paused\)\s*return false/.test(bootJs) && videoJs.includes('if (CXP.cfg.paused) return;'), true);
@@ -1341,6 +1096,226 @@ check('parsePlain 选项行 A:/B: 不干扰后续明确答案行',
   check('面板已移除「抓答案」与「批量采集」按钮',
     !panelJs.includes('cxp-collect') && !panelJs.includes('cxp-batch') &&
     !panelJs.includes('updateBatchLabel'), true);
+}
+
+/* ---------------- 浮窗日志精简 ---------------- */
+{
+  const panelJs = fs.readFileSync(path.join(ROOT, 'src/content/ui/panel.js'), 'utf8');
+
+  check('浮窗日志过滤例行噪声且警告/错误始终保留',
+    panelJs.includes('PANEL_NOISE') &&
+    panelJs.includes('isPanelNoise') &&
+    panelJs.includes("line.level === 'info'") &&
+    panelJs.includes('if (isPanelNoise(safeLine)) return;') &&
+    panelJs.includes('收到配置更新，已热重载') &&
+    panelJs.includes('CX Helper v'), true);
+
+  check('日志精简只在面板侧生效（设置页日志看板仍收全量）',
+    panelJs.includes('CXP.onLog((line) => P.push(line))') &&
+    panelJs.includes('CXP.logs.slice(-20).forEach((line) => P.push(line))'), true);
+}
+
+/* ---------------- 本地题库与外部题库已移除 ---------------- */
+{
+  const root = path.join(ROOT, 'src');
+  const walk = (dir, out = []) => {
+    for (const name of fs.readdirSync(dir)) {
+      const p = path.join(dir, name);
+      if (fs.statSync(p).isDirectory()) walk(p, out);
+      else if (/\.(js|html)$/.test(name)) out.push(p);
+    }
+    return out;
+  };
+  const files = walk(root);
+  const readAll = files.map((p) => fs.readFileSync(p, 'utf8')).join('\n');
+
+  check('题库模块文件已删除',
+    !fs.existsSync(path.join(root, 'content/core/bank.js')) &&
+    !fs.existsSync(path.join(root, 'content/modules/collector.js')), true);
+
+  check('源码中不再有题库/采集器调用点',
+    ['CXP.bank', 'CXP.collector', 'cx_tiku_query', 'cx_bank', 'cx_conflicts']
+      .every((k) => readAll.indexOf(k) < 0), true);
+
+  check('manifest 不再加载题库与采集器脚本',
+    manifest.content_scripts[0].js.every((f) => !/bank\.js|collector\.js/.test(f)), true);
+
+  check('默认配置已移除 bank / tiku / fuzzyThreshold',
+    !('bank' in sandbox.CX_DEFAULTS) && !('tiku' in sandbox.CX_DEFAULTS) &&
+    !('fuzzyThreshold' in sandbox.CX_DEFAULTS) && !('collector' in sandbox.CX_DEFAULTS), true);
+
+  const solverJs = fs.readFileSync(path.join(root, 'content/core/solver.js'), 'utf8');
+  check('solver 只剩 AI 单通道',
+    !solverJs.includes('CXP.bank') && !solverJs.includes('cx_tiku_query') &&
+    solverJs.includes('cx_ai_answer'), true);
+
+  const bgJs = fs.readFileSync(path.join(root, 'background.js'), 'utf8');
+  check('后台已移除外部题库查询函数',
+    !bgJs.includes('queryTiku') && !bgJs.includes('cx_tiku_query'), true);
+
+  const popupJs = fs.readFileSync(path.join(root, 'popup/popup.js'), 'utf8');
+  const popupHtml = fs.readFileSync(path.join(root, 'popup/popup.html'), 'utf8');
+  check('设置页已移除外部题库区块与题库管理',
+    !popupHtml.includes('tiku.') && !popupHtml.includes('外部题库接口') &&
+    !popupJs.includes('bindTiku') && !popupJs.includes('bindBank') &&
+    !popupJs.includes('renderConflicts'), true);
+
+  check('AI 兜底成为唯一答题通道',
+    sandbox.CXP.solver && sandbox.CXP.solver.stats &&
+    !('bank' in sandbox.CXP.solver.stats) && !('tiku' in sandbox.CXP.solver.stats), true);
+}
+
+/* ---------------- 网络层提交响应观察（net-hook）---------------- */
+{
+  const hookPath = path.join(ROOT, 'src/content/core/net-hook.js');
+  const hookSrc = fs.existsSync(hookPath) ? fs.readFileSync(hookPath, 'utf8') : '';
+  const quizJs = fs.readFileSync(path.join(ROOT, 'src/content/modules/quiz.js'), 'utf8');
+  const bootJs = fs.readFileSync(path.join(ROOT, 'src/content/boot.js'), 'utf8');
+  const mainHook = (manifest.content_scripts || []).find((c) => c.world === 'MAIN');
+
+  check('manifest 用 world:MAIN 在 document_start 注入 net-hook.js',
+    !!mainHook && mainHook.run_at === 'document_start' && mainHook.all_frames === true &&
+    (mainHook.js || []).some((f) => /net-hook\.js$/.test(f)), true);
+
+  check('net-hook 同时包住 XHR 与 fetch 并识别提交接口',
+    hookSrc.includes('XMLHttpRequest') && hookSrc.includes('fetch') &&
+    hookSrc.includes('addStudentWork') && hookSrc.includes('__cxpNet'), true);
+
+  check('boot 监听主世界消息并写入 CXP.netResult',
+    bootJs.includes('d.__cxpNet !== 1') && bootJs.includes('CXP.netResult = d'), true);
+
+  check('quiz 提交判定优先采信服务端真实响应',
+    quizJs.includes('CXP.netResult = null') && quizJs.includes('takeNet') &&
+    quizJs.includes('服务端真实响应') && quizJs.includes('Q.lastSubmitError'), true);
+
+  /* 用最小假 window 跑一遍 net-hook：验证成功 / 被拒 / stuStatus=5 三种响应分类 */
+  const makeHookWin = () => {
+    const posted = [];
+    function FakeXHR() { this.readyState = 0; this.status = 0; this.responseText = ''; this._ls = []; }
+    FakeXHR.prototype.open = function (m, u) { this._url = u; };
+    FakeXHR.prototype.send = function () {};
+    FakeXHR.prototype.addEventListener = function (t, fn) { this._ls.push({ t, fn }); };
+    FakeXHR.prototype._finish = function (text, status) {
+      this.readyState = 4; this.status = status; this.responseText = text;
+      this._ls.forEach((x) => { if (x.t === 'readystatechange') x.fn.call(this); });
+    };
+    const win = {
+      XMLHttpRequest: FakeXHR,
+      postMessage: (m) => posted.push(m)
+    };
+    win.window = win;
+    return { win, posted, FakeXHR };
+  };
+  const runHook = (win) => vm.runInNewContext(hookSrc, { window: win, unsafeWindow: win });
+
+  {
+    const { win, posted, FakeXHR } = makeHookWin();
+    runHook(win);
+
+    const x = new FakeXHR();
+    x.open('POST', 'https://mooc1.chaoxing.com/mooc-ans/work/addStudentWorkNewWeb?_classId=1');
+    x.send();
+    x._finish('{"msg":"success!","stuStatus":4,"backUrl":"","url":"/mooc-ans/api/work?x=1","status":true}', 200);
+    const r = posted[0] || {};
+    check('net-hook: status=true/stuStatus=4 判为成功',
+      [posted.length, r.ok, r.pending, r.stuStatus], [1, true, false, 4]);
+
+    const y = new FakeXHR();
+    y.open('POST', 'https://mooc1.chaoxing.com/mooc-ans/work/addStudentWorkNewWeb?_classId=1');
+    y.send();
+    y._finish('{"status":false,"msg":"请完成所有题目"}', 200);
+    const r2 = posted[1] || {};
+    check('net-hook: status=false 判为被拒并带出原因',
+      [r2.ok, r2.msg, r2.rateLimited], [false, '请完成所有题目', false]);
+
+    const z = new FakeXHR();
+    z.open('POST', 'https://mooc1.chaoxing.com/mooc-ans/work/addStudentWorkNewWeb?_classId=1');
+    z.send();
+    z._finish('{"status":true,"stuStatus":5,"msg":"success!","url":"/x"}', 200);
+    const r3 = posted[2] || {};
+    check('net-hook: stuStatus=5 标为待确认（pending）', [r3.ok, r3.pending], [true, true]);
+
+    const other = new FakeXHR();
+    other.open('POST', 'https://mooc1.chaoxing.com/mooc-ans/other/query');
+    other.send();
+    other._finish('{"status":true}', 200);
+    check('net-hook: 非提交接口不拦截', posted.length, 3);
+  }
+}
+
+/* ---------------- Shadow DOM 面板隔离 + 页面结构快照 ---------------- */
+{
+  const panelJs = fs.readFileSync(path.join(ROOT, 'src/content/ui/panel.js'), 'utf8');
+  const panelCss = fs.readFileSync(path.join(ROOT, 'src/content/ui/panel.css'), 'utf8');
+  const panelCssJs = fs.readFileSync(path.join(ROOT, 'src/content/ui/panel-css.js'), 'utf8');
+  const popupHtml = fs.readFileSync(path.join(ROOT, 'src/popup/popup.html'), 'utf8');
+  const popupJs = fs.readFileSync(path.join(ROOT, 'src/popup/popup.js'), 'utf8');
+  const bootJs = fs.readFileSync(path.join(ROOT, 'src/content/boot.js'), 'utf8');
+
+  check('面板挂到 Shadow DOM 并注入 PANEL_CSS',
+    panelJs.includes('attachShadow') && panelJs.includes("mode: 'open'") &&
+    panelJs.includes('CXP.PANEL_CSS') && panelJs.includes('styleEl.textContent = CXP.PANEL_CSS'), true);
+
+  check('panel.css 改为 Shadow DOM 选择器（:host，不再依赖 document 级 #cxp-panel）',
+    panelCss.includes(':host {') && panelCss.includes(':host(.cxp-paused)') &&
+    panelCss.includes(':host(.min)') &&
+    !/#cxp-panel[\s.{]/i.test(panelCss.replace(/\/\*[\s\S]*?\*\//g, '')), true);
+
+  check('manifest 不再 document 级注入 panel.css 且加载 panel-css.js',
+    !(manifest.content_scripts[0].css || []).some((f) => /panel\.css$/.test(f)) &&
+    manifest.content_scripts[0].js.some((f) => /ui\/panel-css\.js$/.test(f)), true);
+
+  check('面板样式字符串与 panel.css 同步',
+    panelCssJs.includes('CXP.PANEL_CSS = ') &&
+    panelCssJs.includes(JSON.stringify(panelCss.replace(/\r\n/g, '\n').trim() + '\n')), true);
+
+  check('inPanel 能穿透 Shadow DOM 找到面板宿主', (() => {
+    const host = { id: 'cxp-panel', closest: (s) => (s === '#cxp-panel' ? host : null), getRootNode: () => ({}) };
+    const inner = { closest: () => null, getRootNode: () => ({ host: host }) };
+    return CXP.inPanel(inner) === true && CXP.inPanel({ closest: () => null, getRootNode: () => ({}) }) === false;
+  })(), true);
+
+  check('面板头栏提供「设置 / 导出快照」图标按钮并调用 CXP.snapshot.download',
+    (() => {
+      const headAt = panelJs.indexOf("class=\"cxp-head\"");
+      const pauseAt = panelJs.indexOf("class=\"cxp-pause\"");
+      const openAt = panelJs.indexOf('id="cxp-open"');
+      const snapAt = panelJs.indexOf('id="cxp-snap"');
+      return headAt >= 0 && openAt > headAt && snapAt > headAt && openAt < pauseAt && snapAt < pauseAt &&
+        panelJs.includes('CXP.snapshot.download');
+    })(), true);
+
+  check('面板已移除「立即提交 / 扫描本页」按钮及对应点击处理',
+    !panelJs.includes('id="cxp-submit"') && !panelJs.includes('id="cxp-scan"') &&
+    !panelJs.includes("cmd: 'submit'") && !panelJs.includes("cmd: 'scan'"), true);
+
+  check('snapshot 模块提供 collect / download 且脱敏',
+    typeof CXP.snapshot === 'object' && typeof CXP.snapshot.collect === 'function' &&
+    typeof CXP.snapshot.download === 'function' &&
+    CXP.snapshot.redact('Authorization: Bearer abcdef12345678 sk-1234567890abcdef token=abcdef123').includes('***') &&
+    !CXP.snapshot.redact('Bearer abcdef12345678').includes('abcdef12345678'), true);
+
+  const snap = CXP.snapshot.collect();
+  check('snapshot.collect 产出页面/框架/选择器/DOM/状态/配置/日志',
+    snap.tool === 'cx-helper' && !!snap.version && typeof snap.page.href === 'string' &&
+    Array.isArray(snap.frames) && snap.frames.length >= 1 &&
+    Array.isArray(snap.dom) && typeof snap.selectors === 'object' &&
+    !!snap.state && !!snap.state.quiz && !!snap.cfg && Array.isArray(snap.logs), true);
+
+  check('snapshot 不含明文 apiKey 且配置里保留 hasKey 布尔',
+    (() => {
+      sandbox.CXP.cfg = sandbox.CXP.cfg || {};
+      const orig = sandbox.CXP.cfg.ai;
+      sandbox.CXP.cfg.ai = Object.assign({}, orig, { apiKey: 'sk-test-1234567890', hasKey: true });
+      const s = CXP.snapshot.collect();
+      sandbox.CXP.cfg.ai = orig;
+      return s.cfg.ai.apiKey === '' && s.cfg.ai.hasKey === true &&
+        !JSON.stringify(s).includes('sk-test-1234567890');
+    })(), true);
+
+  check('设置页提供页面快照按钮并经 cx_snapshot 拉取当前页',
+    popupHtml.includes('id="logSnapshot"') && popupJs.includes("type: 'cx_snapshot'") &&
+    popupJs.includes('cx-snapshot-') && bootJs.includes("msg.type === 'cx_snapshot'"), true);
 }
 
 /* ---------------- 汇总 ---------------- */

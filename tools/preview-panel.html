@@ -3,7 +3,6 @@
 <head>
   <meta charset="utf-8" />
   <title>CX Helper · 面板预览</title>
-  <link rel="stylesheet" href="../src/content/ui/panel.css" />
   <style>
     html, body { margin: 0; height: 100%; font: 13px/1.6 "Microsoft YaHei", sans-serif; background: #eef2f7; color: #22303f; }
     .bar { height: 46px; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: #fff; border-bottom: 1px solid #dde4ee; font-size: 13px; }
@@ -38,15 +37,13 @@
   <script src="../src/content/core/util.js"></script>
   <script src="../src/shared/defaults.js"></script>
   <script src="../src/content/core/config.js"></script>
-  <script src="../src/content/core/bank.js"></script>
+  <script src="../src/content/core/snapshot.js"></script>
+  <script src="../src/content/ui/panel-css.js"></script>
   <script src="../src/content/ui/panel.js"></script>
   <script>
     (async () => {
       await CXP.loadCfg();
-      await CXP.bank.load();
-      CXP.bank.items = [{ q: '示例题', answer: 'A' }];
-      CXP.bank.stats = { hit: 12, miss: 3, ai: 1 };
-      CXP.solver = { stats: { bank: 12, tiku: 3, ai: 5, miss: 1 } };
+      CXP.solver = { stats: { ai: 5, miss: 1 } };
       /* ?stale=1 时模拟"插件已升级但页面没刷新"，用于截图展示失效横幅 */
       if (/[?&]stale=1/.test(location.search)) {
         CXP.ensureFresh = () => ({ stale: true, reason: '插件已升级到 v1.4.3，本页仍运行 v1.4.2' });
@@ -62,13 +59,10 @@
           { i: 8, title: '阻止表单默认提交行为的方法' }
         ]
       });
-      CXP.panel.setStatus('batch', { total: 12, i: 4, added: 63 });
       CXP.log('已接管 <video> 元素');
-      CXP.log('[本地题库] 事件冒泡的顺序是… → A');
       CXP.log('[AI] 以下哪个方法可以阻止事件冒泡？… → B');
-      CXP.log('作答结束：8/8 · 本地 12 · 外部 3 · AI 5 · 未解 0');
+      CXP.log('作答结束：8/8 · AI 5 · 未解 0');
       CXP.log('考试守卫生效：已拦截自动提交，请核对清单后手动交卷', 'warn');
-      CXP.log('批量采集 4/12：解析本页答案');
     })();
   </script>
 </body>

@@ -32,10 +32,10 @@
         c.ai.hasKey = !!(c.ai.hasKey || String(c.ai.apiKey || '').trim());
         c.ai.apiKey = '';
       }
-      if (c.tiku && typeof c.tiku === 'object') {
-        c.tiku.headers = '';
-      }
     }
+    /* 本地题库与外部题库已移除，清理历史遗留字段，避免旧配置复活 */
+    delete c.bank;
+    delete c.tiku;
     return c;
   };
 

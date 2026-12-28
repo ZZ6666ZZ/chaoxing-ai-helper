@@ -32,7 +32,7 @@ const BROWSERS = [
   { key: 'chrome', label: 'Google Chrome', dir: path.join(LOCAL, 'Google', 'Chrome', 'User Data') }
 ];
 
-const KEYS = ['cx_cfg', 'cx_secrets', 'cx_bank', 'cx_bank_off', 'cx_conflicts', 'cx_pending', 'cx_todo', 'cx_batch'];
+const KEYS = ['cx_cfg', 'cx_secrets', 'cx_logs'];
 
 const ALPHA = 'abcdefghijklmnop';
 const idFromPath = (p) => {
@@ -281,8 +281,7 @@ const render = (r) => {
 
     /* 还差什么 */
     const gaps = [];
-    if (!s.exists || !s.keys.cx_bank) gaps.push('题库未导入（设置页「导入文件」选 data/bank.seed.json）');
-    if (s.config && !s.config.api_key_filled) gaps.push('DeepSeek Key 未填（不填只走本地题库 + 外部题库）');
+    if (s.config && !s.config.api_key_filled) gaps.push('AI 的 API Key 未填（不填则所有题目都不会作答）');
     if (!s.keys.cx_cfg) gaps.push('设置页还没动过，用的全是默认值');
 
     if (gaps.length) {

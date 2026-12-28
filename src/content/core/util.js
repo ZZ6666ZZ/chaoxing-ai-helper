@@ -4,14 +4,16 @@
   if (CXP.__utilReady) return;
   CXP.__utilReady = true;
 
-  CXP.VERSION = '1.5.5';
+  CXP.VERSION = '1.6.0';
   CXP.logs = [];
   CXP.listeners = [];
   CXP.status = CXP.status || {};
+  /* 主世界网络观察器（net-hook.js）回传的最近一次作业提交接口响应 */
+  CXP.netResult = null;
 
   const TRUSTED_HOST_RE = /(?:^|\.)chaoxing\.com$/i;
-  const ALLOWED_STATUS_KEYS = new Set(['video', 'exam', 'batch']);
-  CXP.ALLOWED_STATUS_KEYS = ['video', 'exam', 'batch'];
+  const ALLOWED_STATUS_KEYS = new Set(['video', 'exam']);
+  CXP.ALLOWED_STATUS_KEYS = ['video', 'exam'];
 
   CXP.isHttpUrl = (href) => {
     try {
@@ -209,7 +211,19 @@
     return CXP.text(el);
   };
 
-  CXP.inPanel = (el) => !!(el && el.closest && el.closest('#cxp-panel'));
+  /* 面板挂在 Shadow DOM 里：影子树内的元素 closest() 跨不过影子边界，要沿 host 往上找 */
+  CXP.inPanel = (el) => {
+    let cur = el;
+    for (let i = 0; cur && i < 4; i++) {
+      try {
+        if (cur.closest && cur.closest('#cxp-panel')) return true;
+        const root = cur.getRootNode && cur.getRootNode();
+        if (root && root.host) { cur = root.host; continue; }
+      } catch (_) {}
+      break;
+    }
+    return false;
+  };
 
   CXP.attr = (el, name) => (el && el.getAttribute ? el.getAttribute(name) || '' : '');
 

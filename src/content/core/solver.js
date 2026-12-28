@@ -1,23 +1,17 @@
-/* CX Helper · 三通道答题调度：本地题库 → 外部题库接口 → AI 批量兜底 */
+/* CX Helper · 单一通道答题调度：AI 批量作答（本地题库与外部题库已移除） */
 (() => {
   const CXP = window.CXP;
   if (CXP.__solverReady) return;
   CXP.__solverReady = true;
 
-  const cache = new Map();
   const aiCache = new Map();
   const CACHE_LIMIT = 512;
-  let cacheConfig = null;
-  let cacheRevision = -1;
-  let cacheSettings = '';
   let aiSig = '';
 
   const putLru = (map, key, result) => {
     map.set(key, result);
     if (map.size > CACHE_LIMIT) map.delete(map.keys().next().value);
   };
-
-  const cacheResult = (key, result) => putLru(cache, key, result);
 
   const aiSignature = (cfg) => {
     const ai = (cfg && cfg.ai) || {};
@@ -39,79 +33,27 @@
   ]);
 
   const S = (CXP.solver = {
-    stats: { bank: 0, tiku: 0, ai: 0, miss: 0 }
+    stats: { ai: 0, miss: 0 }
   });
 
   S.resetStats = () => {
-    S.stats = { bank: 0, tiku: 0, ai: 0, miss: 0 };
+    S.stats = { ai: 0, miss: 0 };
   };
 
   S.clearCache = () => {
-    cache.clear();
     aiCache.clear();
   };
 
-  S.sourceName = { bank: '本地题库', tiku: '外部题库', ai: 'AI' };
+  S.sourceName = { ai: 'AI' };
 
   /**
-   * 单题求解：只走本地题库 + 外部题库，未命中返回 null（留给批量 AI）
+   * 单题求解：只走 AI（即时单题请求）
+   * 视频弹窗题这种一次只有一题的场景用这个。
    * @param {{question:string, kind?:string, options?:string[]}} item
    */
-  /** 本地题库是否参与匹配：关掉后整条链路直接走外部题库 / AI */
-  const bankOn = () => !(CXP.cfg && CXP.cfg.bank && CXP.cfg.bank.enabled === false);
-
-  S.solveOne = async (item) => {
-    const question = item.question || '';
-    const normalized = CXP.norm(question);
-    if (!normalized) return null;
-    const course = String(item.course || '').trim();
-    const cfg = CXP.cfg;
-    const useBank = bankOn();
-    const revision = useBank ? CXP.bank.revision : -1;
-    const useTiku = !!(cfg.tiku && cfg.tiku.enabled);
-    const settings = JSON.stringify([useBank, useTiku, cfg.fuzzyThreshold]);
-    if (cacheConfig !== cfg || cacheRevision !== revision || cacheSettings !== settings) {
-      cache.clear();
-      cacheConfig = cfg;
-      cacheRevision = revision;
-      cacheSettings = settings;
-    }
-    const key = JSON.stringify([course, normalized, item.kind || '']);
-    if (cache.has(key)) return cache.get(key);
-
-    if (useBank) {
-      const hit = CXP.bank.find(question, course);
-      if (hit && hit.answer) {
-        S.stats.bank++;
-        const r = { answer: hit.answer, source: '本地题库', score: hit.score, course: hit.course };
-        cacheResult(key, r);
-        return r;
-      }
-    }
-
-    if (useTiku) {
-      const res = await CXP.send({ type: 'cx_tiku_query', payload: { question: question, type: item.kind || '' } });
-      if (res && res.answer) {
-        S.stats.tiku++;
-        CXP.log('外部题库命中：' + String(res.answer).slice(0, 24));
-        const r = { answer: res.answer, source: '外部题库' };
-        if (cacheConfig === cfg && cacheRevision === revision && cacheSettings === settings) cacheResult(key, r);
-        await CXP.bank.record(question, res.answer, item.kind || '', course);
-        return r;
-      }
-      if (res && res.error) CXP.log('外部题库查询失败：' + res.error, 'warn');
-    }
-
-    return null;
-  };
-
-  /**
-   * 单题完整链路：本地题库 → 外部题库 → AI（单题即时请求）
-   * 视频弹窗题这种一次只有一题的场景用这个。
-   */
   S.solveSingle = async (item) => {
-    const r = await S.solveOne(item);
-    if (r) return r;
+    const normalized = CXP.norm(item.question || '');
+    if (!normalized) return null;
     if (CXP.cfg.ai && CXP.cfg.ai.enabled) {
       const arr = await S.askAi([item]);
       if (arr[0]) return arr[0];
@@ -121,33 +63,25 @@
   };
 
   /**
-   * 批量求解：先逐题查本地/外部题库，剩下的合并成几次 AI 请求
+   * 批量求解：整批交给 AI（内部再按 batchSize 分包）
    * @param {Array<{idx:any, question:string, kind?:string, options?:string[]}>} list
    * @returns {Promise<Map<any, {answer:string, source:string}>>}
    */
   S.solveMany = async (list) => {
     const out = new Map();
-    const misses = [];
     const course = CXP.courseName();
+    const items = list.map((entry) => Object.assign({}, entry, { course: entry.course || course }));
 
-    for (let i = 0; i < list.length; i++) {
-      const item = Object.assign({}, list[i], { course: list[i].course || course });
-      let r = null;
-      try { r = await S.solveOne(item); } catch (_) {}
-      if (r) out.set(item.idx, r);
-      else misses.push(item);
-    }
-
-    if (misses.length && CXP.cfg.ai && CXP.cfg.ai.enabled) {
-      CXP.log('未命中 ' + misses.length + ' 题，转 AI 批量作答');
-      const aiResults = await S.askAi(misses);
-      misses.forEach((item, i) => {
+    if (items.length && CXP.cfg.ai && CXP.cfg.ai.enabled) {
+      CXP.log('共 ' + items.length + ' 题，转 AI 批量作答');
+      const aiResults = await S.askAi(items);
+      items.forEach((item, i) => {
         const r = aiResults[i];
         if (r) out.set(item.idx, r);
         else S.stats.miss++;
       });
     } else {
-      S.stats.miss += misses.length;
+      S.stats.miss += items.length;
     }
 
     return out;
@@ -190,13 +124,11 @@
       const answers = res.answers || (res.answer ? [{ i: 1, answer: res.answer }] : []);
       for (let j = 0; j < chunk.length; j++) {
         const entry = chunk[j];
-        const c = entry.item;
         const found = answers.find((a) => Number(a.i) === j + 1);
         if (found && found.answer) {
           S.stats.ai++;
           const r = { answer: found.answer, source: 'AI' };
           putLru(aiCache, entry.key, r);
-          try { await CXP.bank.record(c.question, found.answer, c.kind || '', c.course || '', { source: 'ai' }); } catch (_) {}
           results[entry.index] = r;
         }
       }
@@ -210,6 +142,6 @@
   /** 面板用：一次问答的总结文本 */
   S.summary = () => {
     const s = S.stats;
-    return '本地 ' + s.bank + ' · 外部 ' + s.tiku + ' · AI ' + s.ai + ' · 未解 ' + s.miss;
+    return 'AI ' + s.ai + ' · 未解 ' + s.miss;
   };
 })();

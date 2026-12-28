@@ -32,7 +32,7 @@
       <label class="row"><span>切章的最短视频时长（秒）</span><input type="number" id="video.minTaskDurationSec" min="0" max="600" step="5" /></label>
       <label class="row"><span>只驱动任务点视频</span><input type="checkbox" id="video.onlyTaskPoint" /></label>
       <label class="row"><span>视频弹窗题自动作答</span><input type="checkbox" id="video.quizAuto" /></label>
-      <label class="row"><span>题库未命中时盲猜</span><input type="checkbox" id="video.guessOnMiss" /></label>
+      <label class="row"><span>AI 未答出时盲猜</span><input type="checkbox" id="video.guessOnMiss" /></label>
     </section>
 
     <section>
@@ -47,7 +47,6 @@
       <label class="row"><span>即使有未答题目也提交</span><input type="checkbox" id="quiz.submitAnyway" /></label>
       <label class="row"><span>未答完时最多等（秒）</span><input type="number" id="quiz.submitWaitSeconds" min="0" max="300" step="5" /></label>
       <label class="row"><span>文档 / PPT 自动滚动</span><input type="checkbox" id="reader.autoScroll" /></label>
-      <label class="row"><span>模糊匹配阈值</span><input type="number" id="fuzzyThreshold" min="0.5" max="1" step="0.01" /></label>
     </section>
 
     <section>
@@ -71,20 +70,7 @@
         <button id="aiTest" class="btn ghost">测试连通</button>
         <span id="aiResult" class="hint"></span>
       </div>
-      <p class="hint">只有本地题库没命中的题才会走 AI，且按 <code>每批合并题数</code> 打包发送，省 token。点「拉取模型」从服务商 <code>/models</code> 接口获取可用模型并下拉选择，也仍可手动填写模型名。翻译、向量、语音类模型会被标注出来，它们不能用来答题。</p>
-    </section>
-
-    <section>
-      <h3>外部题库接口</h3>
-      <label class="row"><span>启用</span><input type="checkbox" id="tiku.enabled" /></label>
-      <label class="row"><span>接口地址</span><input type="text" id="tiku.url" placeholder="http://127.0.0.1:8060/adapter-service/search" /></label>
-      <label class="row"><span>请求方法</span><select id="tiku.method"><option value="POST">POST</option><option value="GET">GET</option></select></label>
-      <label class="row"><span>请求体模板</span><input type="text" id="tiku.body" placeholder='{"question":"{{q}}","type":"{{type}}"}' /></label>
-      <div class="btns">
-        <button id="tikuTest" class="btn ghost">测试接口</button>
-        <span id="tikuResult" class="hint"></span>
-      </div>
-      <p class="hint">兼容 TikuAdapter / 8060 一类适配器：<code>{{q}}</code> 是题干占位，返回体里出现 <code>answer</code> / <code>ans</code> / <code>data</code> 任一字段即可自动提取。</p>
+      <p class="hint">题目统一走 AI，按 <code>每批合并题数</code> 打包发送，省 token。点「拉取模型」从服务商 <code>/models</code> 接口获取可用模型并下拉选择，也仍可手动填写模型名。翻译、向量、语音类模型会被标注出来，它们不能用来答题。</p>
     </section>
 
     <section id="logBoard">
@@ -93,6 +79,7 @@
         <button id="logRefresh" class="btn ghost">刷新</button>
         <button id="logCopy" class="btn ghost">复制</button>
         <button id="logExport" class="btn ghost">导出</button>
+        <button id="logSnapshot" class="btn ghost" title="抓取当前学习通页面的结构快照（DOM 摘要 + 关键选择器 + 脱敏日志），保存为 JSON">页面快照</button>
         <button id="logClear" class="btn danger">清空</button>
       </div>
       <div class="log-filters">
@@ -120,7 +107,6 @@
 
   <script src="../content/core/util.js"></script>
   <script src="../shared/defaults.js"></script>
-  <script src="../content/core/bank.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
