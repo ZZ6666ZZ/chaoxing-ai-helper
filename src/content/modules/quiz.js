@@ -856,6 +856,17 @@
     }
   };
 
+  /* 已批阅/结果页判定：学习通提交作业后跳到 selectWorkQuestionYiPiYue（标题「查看已批阅作业」），
+     页面里的题目只读——选项是普通 li[role=option]，没有选中事件、也没有提交按钮。
+     再跑自动作答只会空点选项刷「答案写入失败」并白花 AI 请求。 */
+  const isReviewPage = () => {
+    try {
+      if (/selectWorkQuestionYiPiYue/i.test(location.pathname + location.search)) return true;
+      if (/已批阅/.test(String(document.title || ''))) return true;
+    } catch (_) {}
+    return false;
+  };
+
   /* ---------------- 考试页判定 ---------------- */
   const isExamPage = () => {
     if (/\/exam\/test|\/mooc2\/exam|\/exam-ans\/exam|\/exam\/start/i.test(location.href)) return true;
@@ -872,6 +883,13 @@
 
     const list = findQuestions();
     if (!list.length) return;
+    if (isReviewPage()) {
+      if (!Q.reviewNoted) {
+        Q.reviewNoted = true;
+        CXP.log('已批阅的结果页（只读），跳过自动作答');
+      }
+      return;
+    }
     if (Date.now() - (Q.lastPassAt || 0) < PASS_INTERVAL) return;
     Q.lastPassAt = Date.now();
 
@@ -1048,6 +1066,7 @@
 
   /* 供自检与外部使用 */
   Q.isExam = isExamPage;
+  Q.isReviewPage = isReviewPage;
   Q.mapAnswer = mapAnswer;
   Q.readOptionsOf = (li) => readOptions(li);
   Q.isAnsweredOf = isAnswered;

@@ -9,6 +9,7 @@
   const N = (CXP.nav = {
     pending: null,     // { reason, attempts, nextAt }
     running: false,
+    blocked: false,    // 上次点击被学习通「任务点未完成」弹窗拦下（非故障，不计数重试）
     gaveUpAt: 0,       // 放弃时间：短时间内别再来一轮
     lastSwitchAt: 0,   // 上次成功切章时间（配合 nav.delayMs 控制最小间隔）
     history: [],       // 最近一小时的切换时间戳
@@ -171,6 +172,7 @@
 
   /** 尝试一次；返回是否真的切走了 */
   N.attempt = async (reason, attemptIndex) => {
+    N.blocked = false;
     if (attemptIndex > 0) N.clearBlockers();
 
     let el = N.findNext();
@@ -200,6 +202,10 @@
       const ts = Date.now();
       N.history.push(ts);
       N.lastSwitchAt = ts;
+    } else if (jobTipShown()) {
+      // 平台弹「当前章节还有任务点未完成」拦下了这次点击：不是按钮失灵，别白白重试
+      N.blocked = true;
+      CXP.log('平台提示「当前章节还有任务点未完成」，暂不切章；等任务点完成后会自动再切', 'warn');
     } else {
       CXP.log('点击后页面没有变化：可能是 iframe、章节锁定或有弹窗拦着', 'warn');
     }
@@ -222,18 +228,42 @@
     return text.indexOf(DONE_MARK) >= 0 && !UNDONE_MARK.test(text);
   };
 
-  /* 目录完成标记：学习通在已学完的章节目录行上标 .icon_Completed / 「已完成」。
-     章节停在无任务点容器的页签（如「随堂思考题」）时，页面里根本找不到 .ans-job 块，
-     只能靠目录这一处权威标记判定整章完成。 */
-  const chapterMarkedDone = () => {
-    const active = CXP.qa('.posCatalog_active, .posCatalog_select.active, .catalog_points_blue')[0] || null;
-    if (!active) return false;
-    if (CXP.q('.icon_Completed, .ans-job-finished', active)) return true;
-    const t = CXP.text(active);
-    return t.indexOf('已完成') >= 0 && !UNDONE_MARK.test(t);
+  /* 目录口径的整章完成信号（读取顶层文档；同源时 cards 子帧也能用）：
+     · .jobUnfinishCount 是学习通挂在目录行上的「本章未完成任务点数」
+     · .icon_Completed /「已完成」是整章完成标记
+     多页签章节（例如「视频+课件」已完成、同章「测验」还没做）只看当前页签的 .ans-job
+     会误判整章完成，导致点「下一节」被平台弹窗拦下。 */
+  const catalogState = () => {
+    let doc = document;
+    try {
+      const topDoc = window.top && window.top.document;
+      if (topDoc) doc = topDoc;
+    } catch (_) {}
+    try {
+      const active = (doc.querySelectorAll ? doc.querySelectorAll('.posCatalog_active, .posCatalog_select.active')[0] : null) || null;
+      if (!active) return null;
+      const cntEl = CXP.qa('.jobUnfinishCount', active)[0] || null;
+      let unfinished = 0;
+      if (cntEl) {
+        const n = Number(cntEl.value);
+        if (Number.isFinite(n) && n > 0) unfinished = n;
+      }
+      const doneIcon = CXP.qa('.icon_Completed, .ans-job-finished', active).length > 0;
+      const t = CXP.text(active);
+      const done = doneIcon || (t.indexOf('已完成') >= 0 && !UNDONE_MARK.test(t));
+      return { unfinished: unfinished, done: done };
+    } catch (_) {
+      return null;
+    }
   };
 
   N.allTasksDone = () => {
+    /* 目录口径优先：整章还有未完成任务点 → 绝不算完成；目录标「已完成」→ 整章完成 */
+    const cat = catalogState();
+    if (cat) {
+      if (cat.unfinished > 0) return false;
+      if (cat.done) return true;
+    }
     const blocks = CXP.qa('.ans-attach-ct, .ans-job').filter((el) => !CXP.inPanel(el));
     if (blocks.length) {
       const taskBlocks = blocks.filter((b) =>
@@ -244,10 +274,23 @@
       const target = taskBlocks.length ? taskBlocks : blocks;
       return target.every(blockIsDone);
     }
-    // 当前页签没有任务点容器：先看页面文案（含"未完成"则不判完成），再退回目录「已完成」标记
+    // 当前页签没有任务点容器：退回页面文案（含"未完成"则不判完成）
     const bodyText = CXP.text(document.body);
     if (bodyText.indexOf(DONE_MARK) >= 0 && !UNDONE_MARK.test(bodyText)) return true;
-    return chapterMarkedDone();
+    return false;
+  };
+
+  /* 「当前章节还有任务点未完成，是否去完成？」弹窗（点下一节被平台 checkJob 拦下时弹出） */
+  const jobTipShown = () => {
+    try {
+      const tip = CXP.q('#jobFinishTip, .jobFinishTip');
+      if (!tip || !CXP.isVisible(tip)) return false;
+      if (CXP.text(tip).indexOf('未完成') < 0) return false;
+      const next = CXP.q('.nextChapter', tip);
+      return !!(next && CXP.isVisible(next));
+    } catch (_) {
+      return false;
+    }
   };
 
   N.watchDone = () => {
@@ -294,6 +337,13 @@
         N.pending = null;
         N.gaveUpAt = 0;
         CXP.log('已切换到下一节');
+        return;
+      }
+      if (N.blocked) {
+        // 本章确实还有未完成任务点：不记失败、不设 5 分钟冷却，
+        // 等任务点做完后 watchDone 会重新触发切章
+        N.blocked = false;
+        N.pending = null;
         return;
       }
 

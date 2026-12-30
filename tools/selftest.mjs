@@ -709,6 +709,45 @@ check('mooc2 子元素 check_answer 识别为已作答', CXP.quiz.isAnsweredOf(m
   }
 }
 
+/* 6c) 目录里的未完成任务点计数：跨页签章节（视频完成但测验未完）不得误判整章完成 */
+{
+  const prevQA = document.querySelectorAll;
+  const prevBodyText = document.body.innerText;
+  try {
+    const cntEl = { value: '1' };
+    const activeRow = Object.assign(makeEl('div'), {
+      innerText: '11.2 沟通的类型 2个待完成任务点',
+      querySelectorAll: (sel) => (String(sel).indexOf('jobUnfinishCount') >= 0 ? [cntEl] : [])
+    });
+    const finBlock = Object.assign(makeEl('div'), {
+      classList: { contains: (c) => c === 'ans-job-finished', add: noop, remove: noop, toggle: noop }
+    });
+    document.querySelectorAll = (sel) => {
+      const s = String(sel);
+      if (s.indexOf('posCatalog_active') >= 0) return [activeRow];
+      if (s === '.ans-attach-ct, .ans-job') return [finBlock];
+      return [];
+    };
+    document.body.innerText = '';
+    check('目录还有未完成任务点时，即使当前页签任务点已勾完也不判整章完成',
+      CXP.nav.allTasksDone(), false);
+  } finally {
+    document.querySelectorAll = prevQA;
+    document.body.innerText = prevBodyText;
+  }
+}
+
+/* 6d) 已批阅结果页（selectWorkQuestionYiPiYue）只读，跳过自动作答 */
+setLocation('mooc1.chaoxing.com', '/mooc-ans/work/selectWorkQuestionYiPiYue');
+check('已批阅结果页被识别为只读页', CXP.quiz.isReviewPage(), true);
+setLocation('mooc1.chaoxing.com', '/mooc-ans/work/doHomeWorkNew');
+check('作答页不被当成已批阅结果页', CXP.quiz.isReviewPage(), false);
+setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
+check('quiz 在已批阅结果页跳过自动作答',
+  /跳过自动作答/.test(fs.readFileSync(path.join(ROOT, 'src/content/modules/quiz.js'), 'utf8')), true);
+check('nav 识别「任务点未完成」弹窗并取消无效重试',
+  /jobTipShown/.test(fs.readFileSync(path.join(ROOT, 'src/content/modules/nav.js'), 'utf8')), true);
+
 /* 7) reader 识别 ananas/modules/pdf 文档帧 + 多容器跳过已到底容器 */
 setLocation('mooc1.chaoxing.com', '/ananas/modules/pdf/index.html');
 check('ananas/modules/pdf 识别为文档帧', CXP.reader.isDocFrame(), true);
