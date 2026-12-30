@@ -1,20 +1,20 @@
 # CX Helper · 学习通网课助手
 
-> **xeit 出品** · 原生自研的 Chrome / Edge MV3 扩展 + Tampermonkey 单文件脚本
+> **个性化定制版**（基于 [xeit](https://github.com/hl243163-rgb) 原作）· 原生自研 Chrome / Edge MV3 扩展 + Tampermonkey 单文件脚本
 > 零依赖、无第三方 CDN、无远程脚本、无遥测，全部逻辑手写。
 
-[![Manifest V3](https://img.shields.io/badge/manifest-v3-4f9dff)](https://developer.chrome.com/docs/extensions/mv3/)
 [![Version](https://img.shields.io/badge/version-1.7.0-46d17f)](CHANGELOG.md)
-[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Selftest](https://img.shields.io/badge/selftest-213%2F213-46d17f)](tools/selftest.mjs)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Manifest V3](https://img.shields.io/badge/manifest-v3-4f9dff)](https://developer.chrome.com/docs/extensions/mv3/)
 [![Deps](https://img.shields.io/badge/dependencies-0-lightgrey)](package.json)
 [![ci](https://github.com/ZZ6666ZZ/cx-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/ZZ6666ZZ/cx-helper/actions/workflows/ci.yml)
 
-**直接下载**：[Releases → cx-helper.user.js](https://github.com/ZZ6666ZZ/cx-helper/releases/latest)（Tampermonkey 用户拖进去即用）· 扩展用户走下文「安装」，选中本仓库根目录加载即可。
+**快速开始**：扩展 → 按「[安装](#安装)」加载本目录；脚本 → 取 [dist/cx-helper.user.js](dist/cx-helper.user.js) 拖进 Tampermonkey（或 `node tools/build-userscript.mjs` 自行构建）。
 
-一个把「刷课、答题」两件事做成闭环的学习通（超星/泛雅）网页助手：
+一个把「刷课、答题」做成闭环的学习通（超星 / 泛雅）网页助手：
 
-- **刷课**：自动播放 / 静音 / 倍速 / 断点续播 / 播完自动下一节；
+- **刷课**：自动播放 / 静音 / 倍速 / 断点续播 / 播完自动下一节；切到后台或最小化窗口也继续播放；
 - **答题**：视频弹窗题 + 章节测验 + 作业，统一走 **AI 批量作答**（按批打包，省 token），答完可自动提交；
 - **考试**：照样作答，但**绝不自动交卷**，面板弹出复核清单（依次跳转 / 全部标黄），由你手动交卷。
 
@@ -27,31 +27,27 @@
 - [AI 答题通道](#ai-答题通道)
 - [考试守卫](#考试守卫)
 - [目录结构](#目录结构)
-- [自检与开发](#自检)
-- [调参与排障](#调参建议)
+- [自检](#自检)
+- [调参建议](#调参建议)
+- [常见问题](#常见问题)
 - [安装状态监控](#安装状态监控)
 - [版本记录](#版本记录)
+- [开发](#开发)
 - [License](#license)
-
-## 截图
-
-![设置页](docs/popup.png)
-
-![悬浮面板](docs/panel.png)
 
 ## 功能一览
 
 | 模块 | 能力 |
 | --- | --- |
-| 视频 | 接管 `<video>`：自动播放、自动静音、1.0–3.0x 倍速（被播放器重置时自动拉回）、误暂停自动续播、跳过片头、播放完成判定；多视频页面用可见性门禁 + 顶层租约仲裁避免互相抢播；进度停滞看门狗自动唤醒 / 收尾；**后台保活**（伪装 Page Visibility + 低音量保活音频，标签页切到后台 / 窗口最小化仍继续播放） |
+| 视频 | 接管 `<video>`：自动播放、自动静音、1.0–3.0x 倍速（被播放器重置时自动拉回）、误暂停自动续播、跳过片头、播放完成判定；多视频页面用可见性门禁 + 顶层租约仲裁避免互相抢播；进度停滞看门狗自动唤醒 / 收尾；**后台保活**（标签页切后台 / 窗口最小化仍继续播放） |
 | 视频弹窗题 | 识别 `.ans-videoquiz` / `#videoquiz`，读题干选项，AI 求解后自动勾选并点确定，答完恢复播放 |
 | 章节测验 / 作业 | 整页题目按批打包问 AI（默认 6 题/次），再统一勾选、填空、提交；兼容学习通自定义 div 选项（`addChoice` 切换式选中、`aria-checked` / `aria-pressed` 判定），失败时输出选项结构诊断 |
 | **考试守卫** | 考试页照样作答，但**拦截自动交卷**；面板弹「考试复核」清单（已答 x/y · 未答 N），支持**逐条点击定位**、**依次跳下一个**、**全部标黄** |
-| 章节导航 | 视频结束自动下一节：四级选择器兜底 + 冷却 + 生效校验 |
-| 阅读任务点 | PDF/PPT/文档阅读器自动滚动与翻页（默认开启） |
+| 章节导航 | 视频结束 / 任务点全部完成自动下一节：四级选择器兜底 + 冷却 + 生效校验 + 失败重试 |
+| 阅读任务点 | PDF / PPT / 文档阅读器自动滚动与翻页（默认开启） |
 | AI 作答 | DeepSeek / OpenAI / 智谱 / Kimi / 通义 / 自定义中转，JSON 模式 + 超时 + 429/5xx 重试；支持拉取模型列表 |
-| 面板 | 参考 Unipus 工作台重做的浅色毛玻璃浮窗（Apple HIG）：磨砂头部（品牌图标 / Helper / 版本 / 页面类型 / AI 运行指示灯 / 折叠按钮）、状态行（AI 请求在途时显示「⚡ AI 答题中 x/y」）、深色控制台日志（过滤启动/热重载/挂载等例行噪声，警告与错误始终保留；设置页日志看板仍为全量）、底栏整行「自动化 · 开/关」主开关（关闭时转红警示，停掉播放/答题/提交/切章）+「排除故障」「设置」「清理日志」三个按钮；折叠收成胶囊；`Alt+X` 显隐；**Shadow DOM 隔离**（页面样式进不来、面板样式不泄出，`inPanel` 沿 host 穿透识别） |
-| **页面快照** | 面板底栏「排除故障」按钮 / 设置页日志看板「页面快照」：DOM 骨架摘要 + 关键选择器命中数 + 各 frame 概况 + 模块运行状态 + 脱敏配置与日志，导出 `cx-snapshot-*.json` 便于学习通改版后排障 |
+| 面板 | 浅色毛玻璃浮窗（Apple HIG）：磨砂头部（品牌图标 / Helper / 版本 / 页面类型 / AI 运行指示灯 / 折叠按钮）、状态行（AI 请求在途时显示「⚡ AI 答题中 x/y」）、深色控制台日志（过滤例行噪声，警告与错误始终保留）、底栏整行「自动化 · 开/关」总开关 +「排除故障」「设置」「清理日志」；折叠成胶囊；`Alt+X` 显隐；**Shadow DOM 隔离** |
+| **页面快照** | 面板底栏「排除故障」/ 设置页日志看板「页面快照」：DOM 骨架摘要 + 关键选择器命中数 + 各 frame 概况 + 模块运行状态 + 脱敏配置与日志，导出 `cx-snapshot-*.json` 便于学习通改版后排障 |
 
 跨 iframe：学习通把播放器、章节内容、测验分装在多层 iframe。扩展 `all_frames: true` 注入，扩展模式下子 frame 与顶层通过隔离世界 `chrome.runtime` / `chrome.tabs` 经由后台中继通信（油猴模式下使用严格校验 origin 与窗口关系的 `postMessage`）。
 
@@ -62,7 +58,7 @@
 ### 方式 A：加载扩展（推荐）
 
 1. `chrome://extensions`（Edge 为 `edge://extensions`）→ 右上角开「开发者模式」。
-2. 「加载已解压的扩展程序」→ 选本目录 `cx-helper`（如需最小化分发包，可只保留 `manifest.json`、`src/`、`icons/`、`data/`，排除 `tools/`、`docs/`、`dist/`）。
+2. 「加载已解压的扩展程序」→ 选本目录 `cx-helper`（最小分发包只需保留 `manifest.json`、`src/`、`icons/`；`tools/`、`docs/`、`dist/` 仅供开发与文档）。
 3. 进课程页面，右下角出现 `CX Helper` 面板即成功。
 
 ### 方式 B：Tampermonkey
@@ -89,7 +85,7 @@ chrome --pack-extension="<abs path>/cx-helper"
 2. 设置页「AI 兜底答题」→ 选服务商（自动带出 `baseUrl` + `model`）→ 粘 Key → 打开「启用」；
 3. 点「测试连通」看到 `成功 · deepseek-chat → A` 即配置完成；
 4. 首次启用会弹一次域名授权（`optional_host_permissions`），允许后 service worker 才能直连；
-5. 点「拉取模型」可从服务商 `/models` 接口拉可用模型下拉选择，翻译/向量/语音类会被标注（不能用来答题）。
+5. 点「拉取模型」可从服务商 `/models` 接口拉可用模型下拉选择，翻译 / 向量 / 语音类会被标注（不能用来答题）。
 
 要点：`每批合并题数` 默认 6，一页 20 题约 3–4 次请求；带 `response_format: json_object` + `temperature: 0`；同题在当前会话内会命中缓存，不重复请求。
 
@@ -99,7 +95,7 @@ chrome --pack-extension="<abs path>/cx-helper"
 
 设置页「考试页」两个开关：
 
-- **只作答、拦截自动交卷**（默认开）：识别考试页（URL 含 `/exam/test`、`/mooc2/exam`，或页面有交卷按钮/考试计时器）后，即使「答完自动提交」是开的也不提交。
+- **只作答、拦截自动交卷**（默认开）：识别考试页（URL 含 `/exam/test`、`/mooc2/exam`，或页面有交卷按钮 / 考试计时器）后，即使「答完自动提交」是开的也不提交。
 - **考试页也自动作答**（默认开）：关掉则考试页完全不动手，只提示题量。
 
 答完后顶层面板出现红框「考试复核 · 已答 5/8 · 未答 3」，右侧两个小按钮：
@@ -125,20 +121,21 @@ cx-helper/
 │   ├── shared/defaults.js         默认配置 + 六家服务商预设
 │   ├── content/
 │   │   ├── boot.js                入口、指令总线、生命周期
-│   │   ├── core/util.js           DOM/归一化/相似度/存储/URL 校验/跨 frame 通信
+│   │   ├── core/util.js           DOM / 归一化 / 相似度 / 存储 / URL 校验 / 跨 frame 通信
 │   │   ├── core/config.js         深度合并 + 热同步（内容脚本剥离明文密钥）
 │   │   ├── core/solver.js         AI 单通道调度（批量打包 + 会话内缓存）
+│   │   ├── core/keepalive.js      后台保活（world:MAIN：伪装 Page Visibility + 低音量保活音频）
 │   │   ├── core/net-hook.js       主世界网络观察器（world:MAIN，抓提交接口真实响应）
 │   │   ├── core/snapshot.js       页面结构快照（DOM 摘要 + 选择器 + 脱敏日志）
 │   │   ├── core/font-decode.js    动态字体反爬还原（TTF 字形反查）
 │   │   ├── modules/video.js       视频与弹窗题
-│   │   ├── modules/quiz.js        测验/作业/考试（AI 求解 + 考试守卫 + 复核定位）
+│   │   ├── modules/quiz.js        测验 / 作业 / 考试（AI 求解 + 考试守卫 + 复核定位）
 │   │   ├── modules/nav.js         自动下一节
 │   │   ├── modules/reader.js      阅读任务点
 │   │   └── ui/panel.js|css        悬浮面板（Shadow DOM，含复核清单、八向缩放、AI 运行指示灯、自动化开关、排除故障、设置、清理日志）
 │   └── popup/                     设置页（popup + options 同页）
 └── tools/
-    ├── build-userscript.mjs       构建/校验 dist/cx-helper.user.js
+    ├── build-userscript.mjs       构建 / 校验 dist/cx-helper.user.js
     ├── make_icons.mjs
     ├── build-panel-css.mjs        由 panel.css 生成 panel-css.js（Shadow DOM 样式字符串）
     ├── selftest.mjs               DOM 垫片自检 + 213 条断言
@@ -157,15 +154,6 @@ node tools/validate.mjs && node tools/selftest.mjs
 
 ```
 manifest 校验通过：0 error / 0 warn
-LOAD  ok   …12 个模块全部加载
-ok    exam 页面识别 / 作业页不误判为考试
-ok    mapAnswer 字母命中 / 文本兜底 / 无字母按位置 / 判断题语义
-ok    solver AI 结果命中 / 同题复用 AI 缓存不重复请求
-ok    题库模块文件已删除 / 源码中不再有题库调用点 / manifest 不再加载
-ok    默认配置已移除 bank / tiku / fuzzyThreshold
-ok    solver 只剩 AI 单通道 / 后台已移除外部题库查询函数
-ok    设置页已移除外部题库区块与题库管理 / AI 兜底成为唯一答题通道
-──── 结果 ────
 模块加载：14/14    断言通过：213/213
 ```
 
@@ -187,80 +175,35 @@ ok    设置页已移除外部题库区块与题库管理 / AI 兜底成为唯�
 
 **Q：考试页会不会自己交卷？** 守卫开启时不会：`Q.tick` 在 `exam && guard` 分支只写复核状态、不触发 `submit`。
 
-**Q：复核清单点了没反应？** 清单在顶层，题目在子 frame：点击走 `CXP.broadcast` 递归 postMessage，子 frame 收到 `cmd:scroll` 后调 `quiz.scrollTo`。若课程页把题目放在跨域更深层，只会日志提示而不会误跳。
+**Q：面板点「设置」没反应？** 1.5.4 起设置页经后台 `cx_open_options`（`chrome.runtime.openOptionsPage` → `chrome.tabs.create` 兜底）打开，不再暴露到页面。如果**同时**出现：设置点了没反应、AI 不工作、抓到的题重启后丢失——说明**扩展上下文已失效**（reload 了扩展但课程页没刷新）。面板顶部会出现红条提示，点「刷新页面」即可恢复（`F5` 同理）。
 
-**Q：DeepSeek 报 401/402？** Key 错或余额不足。**报超时？** 确认 baseUrl 带 `/v1`，并给过域名授权。
+**Q：改了代码 / 装了新版本，但行为没变、日志文案还是旧的？** `F5` 只刷新网页，**不会**让浏览器重新读取扩展目录。必须在 `chrome://extensions`（Edge 为 `edge://extensions`）对 CX Helper 点 **↻ 重新加载**，再回课程页按 F5。面板标题会显示当前运行版本；页面代码与扩展清单不一致时日志会打红字提醒。
 
-**Q：弹窗题答完视频还停着？** 点一次播放即可，插件随后接管；下一题正常。
+**Q：标签页切到后台 / 窗口最小化，视频会继续播吗？** 会。1.7.0 起 `keepalive.js` 伪装 Page Visibility（`hidden=false`、`visibilityState='visible'`，拦截 `visibilitychange`），并在顶层 frame 输出一路极低音量保活音频（≈ -54 dBFS，听不见），避免隐藏标签页被 Chrome 节流 / 冻结，状态可在 `<html data-cxp-keepalive>` 查看（`armed` 待手势 / `audio` 保活中 / `child` 子帧）。保活音频受浏览器自动播放策略约束，**页面加载后第一次点击 / 按键 / 滚动**才会启动。
 
-**Q：面板点「设置」没反应？**
+**Q：多个视频之间来回跳 / 一直抢播放？** 1.7.0 起多视频页面走「可见性门禁 + 顶层单一租约 + 防乒乓退让」：各帧上报 `video_claim`，顶层 `CXP.videoLease` 裁定唯一活跃帧并广播 `video_lease`；隐藏 iframe 不抢播；刚恢复播放 4 秒内又被外部暂停则主动让出 30 秒。
 
-1.5.4 起为防止设置页被网页点击劫持，已将 `src/popup/*` 移出 `web_accessible_resources`，面板「设置」按钮统一经由扩展后台 `cx_open_options`（`chrome.runtime.openOptionsPage` → `chrome.tabs.create` 兜底）安全打开。
+**Q：视频停在结尾前几秒不动，也不切章？** 1.7.0 起 `video.js` 有「尾声卡播看门狗」：进度停滞 ≥8 秒判定卡播，先轻推恢复播放；距结尾 ≤20 秒时直接推进到结尾并请求切章。日志会写 `视频进度停滞…尝试恢复播放` → `尾声卡播…推进到结尾并请求切章`。
 
-如果**同时**满足这些现象：设置点了没反应、AI 不工作、抓到的题重启后丢失 ——说明**扩展上下文已失效**：你 reload 了扩展但课程页没刷新。面板顶部会出现红条：
+**Q：章节做完了不自动下一节？** `nav.watchDone()` 每 3 秒检查：本页所有 `.ans-attach-ct/.ans-job` 都含「任务点已完成」时切下一节；没有任务点容器时看页面文案。进页面先等 4 秒，避免瞬间连跳。若触发失败会按「重试次数 / 重试间隔」重试，面板状态栏显示 `下一节重试 2/4`：
 
-![扩展上下文失效提示](docs/stale.png)
+| 日志 | 原因 | 处理 |
+| --- | --- | --- |
+| `没找到「下一节」入口` | 不在章节列表页，或改版换了位置 | 改 `nav.js` 的 `NEXT_SELECTORS` |
+| `点击后页面没有变化` | 有遮罩拦着 / 章节被锁定（前置任务点没完成平台不让跳） | 手动完成前置任务点 |
+| `连续失败 N 次，暂时放弃` | 已放弃，5 分钟内不再自动尝试 | 手动切一节即恢复 |
 
-点「刷新页面」即可恢复（`F5` 同理）。也可以直接点浏览器工具栏上的扩展图标，或右键扩展图标 →「选项」打开设置页。
+**Q：PPT / 文档类任务点不会自己往下走？** `reader.js` 按页面内容识别（`iframe[src*="pan-yz|m-screen|office|pdf|viewer"]` 或可滚容器），每次滚动 240px，到底后点击「下一页 / 下一张」（间隔 ≥2.5 秒）。设置页可调 `reader.autoScroll`、`reader.scrollStep`。
 
-**Q：改了代码 / 装了新版本，但行为没变、日志文案还是旧的？**
+**Q：答完不自动提交？** 提交判定看**页面真实状态**（每题是否真的选了 / 填了）。按日志分流：
 
-`F5` 只刷新网页，**不会**让浏览器重新读取扩展目录。必须在 `edge://extensions` 里对 CX Helper 点 **↻ 重新加载**，再回课程页按 F5。
+- `仍有 N 题未作答（第 x、y 题）` → 这几题 AI 没答出来。开 AI，或勾上「即使有未答题目也提交」
+- `未找到提交按钮` → 该页是练习页没有提交入口，或按钮改版（看 `quiz.js` 的 `SUBMIT_SELECTORS`）
+- `点击提交后没检测到成功标记` → 还有必填项没填，或确认弹窗没点到；之后每轮自动重试，最多 3 次
 
-1.4.6 起可以一眼确认：面板标题栏显示当前运行版本，例如 `CX Helper xeit v1.4.6`。启动日志也会写：
+每轮只补「当前仍未作答」的题，晚渲染出来的题、手动补了一半的题，下一轮都会接上，不需要刷新页面。
 
-```
-CX Helper v1.4.6 启动（扩展清单 v1.4.6）· mooc1.chaoxing.com/mycourse/studentstudy · 章节学习页
-```
-
-两者不一致时会多一条红字：`页面代码 v1.4.5 与扩展清单 v1.4.6 不一致，请在 edge://extensions 点「重新加载」后再刷新本页`。
-
-**Q：日志里写「跳过课件投屏窗口」，PPT 一篇都不翻？**
-
-1.5.1 修掉了。内容脚本其实**运行在 `pan-yz` 那个 iframe 内部**，它自己的 DOM 是能操作的；1.4.4 的 `isAuxFrame()` 本意只是"别接管那里的 `<video>`"，却把整个 frame 屏蔽了，于是唯一能驱动 PPT 的地方被关掉。现在：
-
-- `isDocFrame()` 识别 `pan-yz` / `m-screen` 帧并放行文档模块
-- 该帧内**仍然不接管 `<video>`**，只做 PPT 翻页
-- 没有可用的翻页按钮时，查看器帧每次仅补发 `ArrowRight`
-- 日志改为 `课件/文档窗口（…）：不接管其中的 <video>，PPT 翻页交给文档模块`
-
-**Q：PPT / 文档类任务点不会自己往下走？**
-
-1.5.0 修掉了。旧版 `reader.js` 靠 URL 关键字（`pdf|ppt|doc`）判断，而课件地址是 `pan-yz.chaoxing.com/m-screen/v2/file_<id>`，一个关键字都不含 → 模块从未启动。
-
-现在改为**按页面内容判断**，并且默认开启：
-
-- 检测 `iframe[src*="pan-yz|m-screen|office|pdf|viewer"]` 或可滚容器
-- 每次滚动 240px（原来是 12px，一页 PPT 都翻不完）
-- 滚到底后点击文档区域内可用的「下一页」或「下一张」，两次点击至少间隔 2.5 秒
-
-设置页可调：`reader.autoScroll`、`reader.scrollStep`。
-
-**Q：章节做完了不自动下一节？**
-
-1.5.0 起不再只依赖"视频播完"。`nav.watchDone()` 每 3 秒检查：本页所有 `.ans-attach-ct/.ans-job` 都含「任务点已完成」时切下一节；没有任务点容器时看页面文案。进页面先等 4 秒，避免瞬间连跳。
-
-日志会写 `本页任务点已全部完成，准备切下一节`。
-
-**Q：怎么知道插件在本页到底看到了什么？**
-
-面板底栏点 **「排除故障」** 按钮（设置页日志看板里的「页面快照」同效），下载的 `cx-snapshot-*.json` 里包含 iframe / 可滚容器 / 任务点块 / 翻页按钮等诊断信息：
-
-```
-页面：study · mooc1.chaoxing.com/mycourse/studentstudy?chapterId=...
-iframe：pan-yz.chaoxing.com/m-screen/v2/file_9543e1...（跨域，只能外层驱动）
-可滚容器：div.docArea 320/1860 | div.content 0/640
-任务点块：3 个，其中已完成 1 个
-翻页按钮：「下一页」a.nextPage
-```
-
-把这份 JSON 发我，就能精确知道该改哪里。
-
-**Q：AI 答得不准 / 答非所问怎么办？**
-
-先确认模型选对了（点「拉取模型」看列表，翻译/向量/语音类模型标了不能答题），再调「每批合并题数」：题少而慢调到 3–4，题多而漏答调到 8–10。
-
-AI 配置（设置页「AI 兜底答题」）：
+**Q：AI 答得不准 / 答非所问怎么办？** 先确认模型选对了（点「拉取模型」，翻译 / 向量 / 语音类模型会被标注），再调「每批合并题数」：题少而慢调到 3–4，题多而漏答调到 8–10。DeepSeek 配置参考：
 
 | 字段 | DeepSeek 填法 |
 |---|---|
@@ -271,96 +214,21 @@ AI 配置（设置页「AI 兜底答题」）：
 | 模型 | `deepseek-chat` |
 | 每批合并题数 | `6`（越小越准、越费请求；越大越省 token） |
 
-填完点 **「测试连通」**。启动时也会体检，Key 空着会直接在面板打红字：
+填完点 **「测试连通」**。DeepSeek 报 401/402 是 Key 错或余额不足；报超时先确认 baseUrl 带 `/v1`，并给过域名授权。
+
+**Q：选项 / 填空还是写不进去？** 1.7.0 兼容学习通自定义 div 选项（`addChoice(this)` 切换式选中 → 只点一次；`aria-checked` / `aria-pressed` 判定），失败时会输出 `[诊断] 选项结构：…`（选项 `tag.class` + 文本 + 首个选项 `outerHTML`）。填写失败时日志会打出 `[填空] …` 诊断（容器输入框数量 / 结构）——把诊断行发出来即可对症加策略。
+
+**Q：怎么知道插件在本页到底看到了什么？** 面板底栏点 **「排除故障」** 按钮（设置页日志看板「页面快照」同效），下载的 `cx-snapshot-*.json` 里包含 iframe / 可滚容器 / 任务点块 / 翻页按钮等诊断信息：
 
 ```
-AI 已开启但 API Key 为空：所有题目都不会作答。
-AI 未开启：所有题目都不会作答（设置页 → AI 兜底答题 可开启）
+页面：study · mooc1.chaoxing.com/mycourse/studentstudy?chapterId=...
+iframe：pan-yz.chaoxing.com/m-screen/v2/file_9543e1...（跨域，只能外层驱动）
+可滚容器：div.docArea 320/1860 | div.content 0/640
+任务点块：3 个，其中已完成 1 个
+翻页按钮：「下一页」a.nextPage
 ```
 
-**Q：填空题还是写不进去？**
-
-1.4.8 按社区实现（[回填助手](https://scriptcat.org/zh-CN/script-show-page/9284)、[学神助手](https://greasyfork.org/ru/scripts/585106)、[chaoxing-ai-assistant](https://github.com/zhu-hailin/chaoxing-ai-assistant/pull/6)）重写了写入：
-
-- **原生 value setter**：绕过 React/Vue 受控组件对 `el.value =` 的拦截
-- **原生 getter 回读**：框架吞掉值时仍能校验成功
-- 事件序列 `input → change → keyup → blur`
-- 富文本 `execCommand('insertText')`，含 iframe 内的 UEditor
-- 空位选择器覆盖 `.fillAnswer`、`.blankList2`、`[data-editorindex]`、`.tkInput` 等
-
-失败时日志会一次打全，把这三行发我即可对症：
-
-```
-[填空] 容器内没有可写入的输入框（input=0 textarea=0 contenteditable=0 iframe=0）
-[填空] 整页：input=0 textarea=0 contenteditable=0 iframe=0
-[填空] 结构：li.questionLi 子节点[div.Zy_TItle, ul.Zy_ulTop, div.Py_answer]
-```
-
-`结构` 那行直接暴露该皮肤的 DOM 形状（`tag.class` 链），不用再猜。
-
-**Q：填空题答案取到了，但空里还是白的？**
-
-1.4.7 修掉了。以前只认可见的 `input[type=text]`，遇到富文本填空（`contenteditable`）或答题区在题目容器外层时就找不到输入框，直接判"写入失败"。现在：
-
-- 识别 `input` / `textarea` / `contenteditable` / `.tkInput` 等多种形态
-- 富文本用 `textContent` + `input`/`change`/`keyup` 事件写入
-- 写完**回读校验**，读不回来才算失败
-- "已作答"判定用同一套识别，所以填空写进去能正常计入进度、正常触发提交
-
-如果日志出现：
-
-```
-[填空] 没找到可写入的输入框（容器内 input=0 textarea=0 contenteditable=0）
-[填空] 整页输入框数：input=0 textarea=0 contenteditable=0（若整页为 0，说明这不是真正的输入框）
-```
-
-说明这套皮肤不是用输入框承载答案（可能是画布/自绘编辑器），把这两行发我，我按你的 DOM 再加一种写入策略。
-
-**Q：两个视频之间来回跳 / 一直抢播放？**
-
-1.4.5 修掉了。章节页常有**两个** `<video>`：上方任务点视频、下方 PPT 课件播放器。以前两个都会被驱动（强制播放 + 1.5x + 暂停续播），互相抢焦点。现在：
-
-- **粘性选择**：接管一个就不再换，除非它从 DOM 里消失
-- **任务点判定**：容器附近有 `任务点 / 观看时长 / 完成条件` 文案才算任务点视频
-- **只驱动任务点视频**（`只驱动任务点视频`，默认开）：另一个只静音，不改倍速、不强制播放
-- 日志会明确写 `已接管 <video>（任务点视频）` 或 `（非任务点：只静音，不驱动播放/倍速）`，一眼看出有没有认错
-
-如果你的页面一个都不是任务点（插件判断不出来），临时关掉「只驱动任务点视频」即可恢复旧行为。
-
-**Q：界面自己乱跳 / 跳到别的章节？**
-
-1.4.4 修掉了。原因是学习通把「课件投屏」放在 `pan-yz.chaoxing.com/m-screen/…`，那里也有一个 `<video>`，插件以前会接管它，它播完就向顶层发「下一节」，于是页面滚动并跳章。现在：
-
-- 投屏/屏幕共享窗口一律不接管（日志会写「跳过课件投屏窗口」）
-- 只有命中任务点播放器特征的视频才算"任务点视频"，泛型 `<video>` 只做播放控制
-- 循环播放、短于「切章的最短视频时长」（默认 10 秒）的视频不切章
-- 自动切章只在章节学习页生效，考试/作业页直接忽略
-- 切章不再 `scrollIntoView`，页面不会被拽到按钮位置
-
-如果还跳，看面板日志确认是哪一类：`跳过课件投屏窗口` / `这个 <video> 不是任务点播放器` / `当前不是章节学习页`。
-
-**Q：视频播完不自动下一节？**
-
-1.4.2 起不再"点一次就放弃"：失败会自动重试（默认 4 次、间隔 5 秒），面板状态栏显示 `下一节重试 2/4`。按日志分流：
-
-| 日志 | 原因 | 处理 |
-| --- | --- | --- |
-| `没找到「下一节」入口` | 不在章节列表页，或改版换了位置 | 改 `nav.js` 的 `NEXT_SELECTORS` |
-| `点击后页面没有变化` | 有遮罩拦着 / 章节被锁定（前置任务点没完成平台不让跳） | 手动完成前置任务点 |
-| `连续失败 N 次，暂时放弃` | 已放弃，5 分钟内不再自动尝试 | 手动切一节即恢复 |
-
-弱网或慢机器可把「重试间隔」调到 8000 以上；靠目录兜底时确认右侧目录已展开（插件会尝试自动展开）。
-
-**Q：答完不自动提交？**
-
-提交判定看的是**页面真实状态**（每题是否真的选了/填了）。按日志分流：
-
-- `仍有 N 题未作答（第 x、y 题）` → 这几题 AI 没答出来。开 DeepSeek，或勾上「即使有未答题目也提交」
-- `未找到提交按钮` → 该页是练习页没有提交入口，或按钮改版（看 `quiz.js` 的 `SUBMIT_SELECTORS`）
-- `点击提交后没检测到成功标记` → 还有必填项没填，或确认弹窗没点到；之后每轮自动重试，最多 3 次
-- 默认「有未答题目时不提交」是关键阀，想强制提交就勾「即使有未答题目也提交」
-
-每轮只补「当前仍未作答」的题，所以晚渲染出来的题、你手动补了一半的题，下一轮都会接上，不需要刷新页面。
+把这份 JSON 发我，就能精确知道该改哪里。
 
 ---
 
@@ -384,7 +252,7 @@ ID     : clmnmdkhjdacieefnmcfdjhbgpaneaeo  （与本仓库路径一致）
 后台   : service worker 已启动过
 站点权限: *://*.chaoxing.com/*  *://*.fanya.chaoxing.com/*  https://api.deepseek.com/*
 
-配置存储: …\Local Extension Settings\clmnmd…\ 
+配置存储: …\Local Extension Settings\clmnmd…\
   已写入 : cx_cfg
   关键项 : AI 已启用 · deepseek/deepseek-chat · Key 未填
            倍速 2x · 考试守卫 开
@@ -402,16 +270,14 @@ ID     : clmnmdkhjdacieefnmcfdjhbgpaneaeo  （与本仓库路径一致）
 
 完整变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
-- `1.7.0` 悬浮窗交互重构（底栏「自动化」总开关接管暂停键，排除故障 / 设置移入底栏，新增清理运行日志，右上角仅留折叠键）、AI 运行指示灯（头栏脉冲灯 + 状态行「⚡ AI 答题中 x/y」+ 底栏扫光，仅在请求在途时点亮）、多视频页面仲裁（可见性门禁 + 顶层租约 + 防乒乓退让）、自定义 div 选项写入修复（单次点击适配 `addChoice` 切换式选中、`aria-pressed` 判定、选项结构诊断）、尾声卡播看门狗（进度停滞分级唤醒与收尾）；自检 213 条断言。
-- `1.6.0` **移除本地题库与外部题库**，答题链路简化为 AI 单通道：删除 `core/bank.js`（课程分库 / 匹配 / 导入导出）与 `modules/collector.js`（答案采集 / 批量遍历 / 待办），删除后台 `queryTiku` 外部题库代理与设置页「外部题库接口」「课程题库」「题库冲突」「采集待办」区块；AI 成为唯一答题通道，保留批量打包与会话内缓存以省 token；启动体检与面板统计文案同步调整；新增 8 条反向断言锁死移除结果；新增主世界提交响应观察器（net-hook.js，world:MAIN）与提交判定改造、面板 Shadow DOM 隔离（panel-css.js 由 panel.css 生成）、浮窗按 Unipus 工作台风格改版（Apple HIG 毛玻璃 + 中性代号 Helper）、页面结构快照导出（snapshot.js）；自检 194 条断言。
-- `1.5.5` 提交确认链路修复（跨 frame 顶层确认框代理 + 确认弹窗容器白名单）、学习通内联字体反爬明文还原、设置页运行日志看板（实时汇总页面与后台日志、级别筛选、搜索、脱敏、导出）、AI 兜底「拉取模型」下拉（自动标记翻译/向量/语音等不可答题模型）、悬浮窗八向缩放与拖拽性能优化、悬浮窗一键暂停键；修复 `Cannot access 'questions' before initialization` TDZ 崩溃与服务商 400（`role must be in [user, assistant]`）自动降级重试；自检 231 条断言。
-- `1.5.4` 防御性安全加固、权限收窄、稳定性与构建工具链修复（移除 `browser-status.mjs --json` 原始存储转储、禁止扩展失败降级宿主 `localStorage`、密钥独立存储 `cx_secrets`、油猴 `GM_getValue/GM_setValue` 沙箱、隔离世界跨帧通信与白名单、收窄权限与防点击劫持、发布脚本与 CI 同步校验；自检 183 条断言）。
-- `1.5.3` 深度排障修复：mooc2 选中态、顶层面板状态同步、防误提交、AI/题库健壮性与跨 iframe 采集。
-- `1.4.0` 公开发行版：全线 xeit 品牌化（面板 / 设置页 / userscript 头 / 包名与作者）、新增 `tools/browser-status.mjs` 安装状态监控（路径→ID 反算、权限与 service worker 检查、storage 配置还原）、MIT License、GitHub Actions CI、CHANGELOG。
-- `1.3.0` 采集待办（未批改页面自动记录、重跑补采、按 workId 去重）、题库冲突检测（force/冲突双策略、逐条与批量裁决、导出）、复核清单「依次跳转 + 全部标黄」；题库热重载（其它上下文改动即时生效）；自检扩到 49 条断言。
-- `1.2.0` 考试守卫 + 复核清单、课程题库（分组/启停/单独导出）、整门课批量采集（导航队列，跨子域续跑）。
-- `1.1.0` 三通道答题（本地/外部/DeepSeek 批量）、六家服务商预设、回看页答案采集、种子题库 100 条。
-- `1.0.0` 自研首版：视频五件套、弹窗题、章节测验、自动下一节、悬浮面板、userscript 构建。
+- `1.7.0` 悬浮窗交互重构（底栏「自动化」总开关接管暂停键，排除故障 / 设置移入底栏，新增清理运行日志，右上角仅留折叠键）、AI 运行指示灯、多视频页面仲裁、自定义 div 选项写入修复、尾声卡播看门狗、**视频后台保活**（切后台 / 最小化继续播放）；自检 213 条断言。
+- `1.6.0` **移除本地题库与外部题库**，答题链路简化为 AI 单通道：删除 `core/bank.js` 与 `modules/collector.js`，删除后台 `queryTiku` 与设置页题库相关区块；新增主世界提交响应观察器（net-hook.js，world:MAIN）、面板 Shadow DOM 隔离（panel-css.js 由 panel.css 生成）、浮窗按 Unipus 工作台风格改版（Apple HIG 毛玻璃）、页面结构快照导出（snapshot.js）；自检 194 条断言。
+- `1.5.5` 提交确认链路修复、学习通内联字体反爬明文还原、设置页运行日志看板、AI 兜底「拉取模型」下拉、悬浮窗八向缩放与拖拽性能优化、悬浮窗一键暂停键；修复 TDZ 崩溃与服务商 400 自动降级重试。
+- `1.5.4` 防御性安全加固、权限收窄、稳定性与构建工具链修复（密钥独立存储 `cx_secrets`、油猴 `GM_getValue/GM_setValue` 沙箱、隔离世界跨帧通信与白名单、发布脚本与 CI 同步校验）。
+- `1.5.3` 深度排障修复：mooc2 选中态、顶层面板状态同步、防误提交、AI 健壮性与跨 iframe 采集。
+- `1.5.1` 修正文档 / PPT 帧被错误跳过的缺陷；`1.5.0` 文档 / PPT 自动刷 + 任务点完成即切下一节。
+- `1.4.0` 公开发行版：全线 xeit 品牌化、安装状态监控（browser-status）、MIT License、GitHub Actions CI、CHANGELOG。
+- `1.3.0` 采集待办、题库冲突检测、复核清单「依次跳转 + 全部标黄」；`1.2.0` 考试守卫 + 复核清单 + 整门课批量采集；`1.1.0` 三通道答题 + 六家服务商预设；`1.0.0` 自研首版。
 
 ## 开发
 
@@ -443,4 +309,3 @@ CI（`.github/workflows/ci.yml`）在每次 push 跑 `validate` + `selftest` + `
 MIT © 2026 [xeit](https://github.com/hl243163-rgb)
 
 本项目是一个浏览器端自动化工具，用于个人学习与技术研究；请自行判断在所在学校与平台规则下的使用范围。
-
