@@ -3661,8 +3661,50 @@ window.CXP_FONT_TABLE = {
   const DOC_ROOTS = '.docArea, #docContainer, .docBox, .txtBox';
   const PAGING_TEXT = /^(?:下一页|下一张|下页|下张|next(?: page| slide)?)[\s>›»→]*$/i;
 
-  const R = (CXP.reader = { atBottom: false, lastScan: [], scanning: false });
+  const R = (CXP.reader = { atBottom: false, lastScan: [], scanning: false, docDone: false });
   CXP.doc = R;
+
+  /* 任务点完成信号：文档 iframe 外层 .ans-attach-ct 带 ans-job-finished。
+     同源的文档壳 frame 能直接读到；跨域子查看器（pan-yz）由外层经 postMessage 转告。 */
+  const taskBlockDone = (el) => {
+    if (!el) return false;
+    if (el.classList && el.classList.contains('ans-job-finished')) return true;
+    if (CXP.q('.ans-job-finished, [aria-label*="任务点已完成"], [title*="任务点已完成"]', el)) return true;
+    const t = CXP.text(el);
+    return t.indexOf('任务点已完成') >= 0 && !/任务点未完成|未完成任务点/.test(t);
+  };
+
+  const selfTaskDone = () => {
+    if (R.docDone) return true;
+    try {
+      const fe = window.frameElement;
+      if (!fe || !fe.closest) return false;
+      return taskBlockDone(fe.closest('.ans-attach-ct, .ans-job'));
+    } catch (_) {
+      return false;
+    }
+  };
+
+  let lastTellAt = 0;
+  const tellChildrenDone = () => {
+    const now = Date.now();
+    if (now - lastTellAt < 5000) return;
+    lastTellAt = now;
+    try {
+      CXP.qa('iframe').forEach((f) => {
+        try { if (f.contentWindow) f.contentWindow.postMessage({ __cxpDocDone: 1 }, '*'); } catch (_) {}
+      });
+    } catch (_) {}
+  };
+
+  /* 跨域查看器（pan-yz）收外层文档壳的「已完成」通知 */
+  try {
+    window.addEventListener('message', (e) => {
+      if (!e || !e.source || e.source === window || e.source !== window.parent) return;
+      const d = e.data;
+      if (d && d.__cxpDocDone === 1) R.docDone = true;
+    });
+  } catch (_) {}
 
   const isStudy = () => (CXP.pageKind ? CXP.pageKind() === 'study' : false);
 
@@ -3750,6 +3792,19 @@ window.CXP_FONT_TABLE = {
     if (!CXP.cfg.reader || !CXP.cfg.reader.autoScroll) return;
     const inViewer = isDocFrame();
     if (!inViewer && !isStudy()) return;
+
+    /* 任务点已完成：停止翻页/滚动，也停掉日志刷屏（只提示一次） */
+    if (selfTaskDone()) {
+      R.atBottom = true;
+      tellChildrenDone();
+      if (!R.stopLogged) {
+        R.stopLogged = true;
+        CXP.log('文档任务点已完成，停止翻页');
+      }
+      return;
+    }
+    R.stopLogged = false;
+
     const roots = readerRoots(inViewer, inViewer ? [] : docFrames());
     if (!roots.size) return;
 
@@ -3830,6 +3885,7 @@ window.CXP_FONT_TABLE = {
 
   R.isDocFrame = isDocFrame;
   R.isStudy = isStudy;
+  R.taskDone = selfTaskDone;
 })();
 
 /* ===================== src/content/core/snapshot.js ===================== */

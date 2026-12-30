@@ -446,6 +446,44 @@ try {
   setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
 }
 
+/* 文档/PPT 任务点已完成：不再翻页、不再刷「文档任务点：发送 → 翻页」日志 */
+{
+  const prevFrameEl = sandbox.frameElement;
+  const prevDispatch = document.dispatchEvent;
+  const prevQA = document.querySelectorAll;
+  let sent = 0;
+  try {
+    sandbox.KeyboardEvent = class KeyboardEvent {
+      constructor(type, opts) { this.type = type; this.key = opts.key; }
+    };
+    document.dispatchEvent = () => { sent++; };
+    document.querySelectorAll = () => [];
+    CXP.cfg.reader = { autoScroll: true, scrollStep: 240 };
+
+    const doneHost = { classList: { contains: (c) => c === 'ans-job-finished' } };
+    sandbox.frameElement = { closest: (sel) => (String(sel).indexOf('ans-attach-ct') >= 0 ? doneHost : null) };
+    setLocation('mooc1.chaoxing.com', '/ananas/modules/pdf/index.html');
+    check('文档任务点已完成时 taskDone 为真', CXP.reader.taskDone(), true);
+    CXP.reader.tick();
+    check('文档任务点已完成时不再投递翻页键', sent, 0);
+
+    const undoneHost = { classList: { contains: () => false }, querySelector: () => null, innerText: '', textContent: '' };
+    sandbox.frameElement = { closest: (sel) => (String(sel).indexOf('ans-attach-ct') >= 0 ? undoneHost : null) };
+    check('文档任务点未完成时 taskDone 为假', CXP.reader.taskDone(), false);
+    CXP.reader.docDone = true;                    // 模拟跨域 pan-yz 收到外层「已完成」通知
+    check('子查看器收到外层通知后 taskDone 为真', CXP.reader.taskDone(), true);
+    CXP.reader.tick();
+    check('子查看器收到通知后同样停止翻页', sent, 0);
+  } finally {
+    CXP.reader.docDone = false;
+    if (prevFrameEl === undefined) delete sandbox.frameElement;
+    else sandbox.frameElement = prevFrameEl;
+    document.dispatchEvent = prevDispatch;
+    document.querySelectorAll = prevQA;
+    setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
+  }
+}
+
 /* ---------------- v1.5.3 回归：全模块关键 Bug 修复验证 ---------------- */
 /* 1) 顶层窗口 toTop 不再丢弃 status（修复考试复核/视频/批量采集面板不显示） */
 CXP.panel.remote = { video: null, exam: null, batch: null };
