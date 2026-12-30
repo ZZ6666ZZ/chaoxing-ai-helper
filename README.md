@@ -4,7 +4,7 @@
 > 零依赖、无第三方 CDN、无远程脚本、无遥测，全部逻辑手写。
 
 [![Version](https://img.shields.io/badge/version-1.7.0-46d17f)](CHANGELOG.md)
-[![Selftest](https://img.shields.io/badge/selftest-213%2F213-46d17f)](tools/selftest.mjs)
+[![Selftest](https://img.shields.io/badge/selftest-231%2F231-46d17f)](tools/selftest.mjs)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Manifest V3](https://img.shields.io/badge/manifest-v3-4f9dff)](https://developer.chrome.com/docs/extensions/mv3/)
 [![Deps](https://img.shields.io/badge/dependencies-0-lightgrey)](package.json)
@@ -14,7 +14,7 @@
 
 一个把「刷课、答题」做成闭环的学习通（超星 / 泛雅）网页助手：
 
-- **刷课**：自动播放 / 静音 / 倍速 / 断点续播 / 播完自动下一节；切到后台或最小化窗口也继续播放；
+- **刷课**：自动播放 / 静音 / 倍速 / 断点续播 / 播完自动下一节；同章多个视频按任务点顺序逐个播完；切到后台或最小化窗口也继续播放；
 - **答题**：视频弹窗题 + 章节测验 + 作业，统一走 **AI 批量作答**（按批打包，省 token），答完可自动提交；
 - **考试**：照样作答，但**绝不自动交卷**，面板弹出复核清单（依次跳转 / 全部标黄），由你手动交卷。
 
@@ -39,14 +39,14 @@
 
 | 模块 | 能力 |
 | --- | --- |
-| 视频 | 接管 `<video>`：自动播放、自动静音、1.0–3.0x 倍速（被播放器重置时自动拉回）、误暂停自动续播、跳过片头、播放完成判定；多视频页面用可见性门禁 + 顶层租约仲裁避免互相抢播；进度停滞看门狗自动唤醒 / 收尾；**后台保活**（标签页切后台 / 窗口最小化仍继续播放） |
+| 视频 | 接管 `<video>`：自动播放、自动静音、1.0–3.0x 倍速（被播放器重置时自动拉回）、误暂停自动续播、跳过片头、播放完成判定；**同章多视频按任务点顺序单播**（按 `.ans-attach-ct` 块顺序只驱动第一个未完成视频，已完成 / 未轮到的视频暂停并让出租约，播完一个自动接下一个，本章全部完成才切章）；进度停滞看门狗自动唤醒 / 收尾；**后台保活**（标签页切后台 / 窗口最小化仍继续播放） |
 | 视频弹窗题 | 识别 `.ans-videoquiz` / `#videoquiz`，读题干选项，AI 求解后自动勾选并点确定，答完恢复播放 |
-| 章节测验 / 作业 | 整页题目按批打包问 AI（默认 6 题/次），再统一勾选、填空、提交；兼容学习通自定义 div 选项（`addChoice` 切换式选中、`aria-checked` / `aria-pressed` 判定），失败时输出选项结构诊断 |
+| 章节测验 / 作业 | 整页题目按批打包问 AI（默认 6 题/次），再统一勾选、填空、提交；兼容学习通自定义 div 选项（`addChoice` 切换式选中、`aria-checked` / `aria-pressed` 判定），失败时输出选项结构诊断；已批阅结果页（`selectWorkQuestionYiPiYue`，只读）自动跳过，不重复作答 |
 | **考试守卫** | 考试页照样作答，但**拦截自动交卷**；面板弹「考试复核」清单（已答 x/y · 未答 N），支持**逐条点击定位**、**依次跳下一个**、**全部标黄** |
-| 章节导航 | 视频结束 / 任务点全部完成自动下一节：四级选择器兜底 + 冷却 + 生效校验 + 失败重试 |
-| 阅读任务点 | PDF / PPT / 文档阅读器自动滚动与翻页（默认开启） |
+| 章节导航 | 视频结束 / 任务点全部完成自动下一节：优先读目录 `.jobUnfinishCount` 与「已完成」标记（多页签 / 多视频章节不会被误判整章完成），四级选择器兜底 + 冷却 + 生效校验 + 失败重试；被平台「当前章节还有任务点未完成」弹窗拦下时识别并等待，不空转重试 |
+| 阅读任务点 | PDF / PPT / 文档阅读器自动滚动与翻页（默认开启）；任务点标记完成后立即停止滚动 / 翻页（只记一次日志） |
 | AI 作答 | DeepSeek / OpenAI / 智谱 / Kimi / 通义 / 自定义中转，JSON 模式 + 超时 + 429/5xx 重试；支持拉取模型列表 |
-| 面板 | 浅色毛玻璃浮窗（Apple HIG）：磨砂头部（品牌图标 / Helper / 版本 / 页面类型 / AI 运行指示灯 / 折叠按钮）、状态行（AI 请求在途时显示「⚡ AI 答题中 x/y」）、深色控制台日志（过滤例行噪声，警告与错误始终保留）、底栏整行「自动化 · 开/关」总开关 +「排除故障」「设置」「清理日志」；折叠成胶囊；`Alt+X` 显隐；**Shadow DOM 隔离** |
+| 面板 | 浅色毛玻璃浮窗（Apple HIG）：磨砂头部（品牌图标 / Helper / 版本 / 页面类型 / AI 运行指示灯 / 折叠按钮）、状态行（AI 请求在途时显示「⚡ AI 答题中 x/y」）、深色控制台日志（过滤例行噪声，警告与错误始终保留）、底栏整行「自动化 · 开/关」总开关 +「排除故障」「设置」「清理日志」；关闭总开关后暂停正在播放的视频且不会再自动续播（手动播放仍可用）；折叠成胶囊；`Alt+X` 显隐；**Shadow DOM 隔离** |
 | **页面快照** | 面板底栏「排除故障」/ 设置页日志看板「页面快照」：DOM 骨架摘要 + 关键选择器命中数 + 各 frame 概况 + 模块运行状态 + 脱敏配置与日志，导出 `cx-snapshot-*.json` 便于学习通改版后排障 |
 
 跨 iframe：学习通把播放器、章节内容、测验分装在多层 iframe。扩展 `all_frames: true` 注入，扩展模式下子 frame 与顶层通过隔离世界 `chrome.runtime` / `chrome.tabs` 经由后台中继通信（油猴模式下使用严格校验 origin 与窗口关系的 `postMessage`）。
@@ -133,13 +133,16 @@ cx-helper/
 │   │   ├── modules/nav.js         自动下一节
 │   │   ├── modules/reader.js      阅读任务点
 │   │   └── ui/panel.js|css        悬浮面板（Shadow DOM，含复核清单、八向缩放、AI 运行指示灯、自动化开关、排除故障、设置、清理日志）
-│   └── popup/                     设置页（popup + options 同页）
+│   └── popup/                     设置页（popup + options 同页；含切换间隔 / 每小时切章上限等全部配置）
 └── tools/
     ├── build-userscript.mjs       构建 / 校验 dist/cx-helper.user.js
     ├── make_icons.mjs
     ├── build-panel-css.mjs        由 panel.css 生成 panel-css.js（Shadow DOM 样式字符串）
-    ├── selftest.mjs               DOM 垫片自检 + 213 条断言
+    ├── selftest.mjs               DOM 垫片自检 + 231 条断言
     ├── validate.mjs               manifest 与引用文件安全校验
+    ├── browser-status.mjs         浏览器扩展安装状态监控（只读）
+    ├── push-api.mjs               GitHub API 推送兜底工具
+    ├── release.mjs / publish.sh   打包与发布脚本
     ├── preview-popup.html         设置页 400px 预览
     └── preview-panel.html         面板预览（含考试复核）
 ```
@@ -154,7 +157,7 @@ node tools/validate.mjs && node tools/selftest.mjs
 
 ```
 manifest 校验通过：0 error / 0 warn
-模块加载：14/14    断言通过：213/213
+模块加载：14/14    断言通过：231/231
 ```
 
 `selftest.mjs` 先把 `boot.js` 的异步初始化 flush 掉再跑断言（否则 `loadCfg()` 会覆盖测试数据），选项映射、考试判定、AI 求解链路都是真跑逻辑，不是 mock。
@@ -164,6 +167,8 @@ manifest 校验通过：0 error / 0 warn
 ## 调参建议
 
 - **倍速** `1.25–1.5` 最稳，`2.5x` 以上部分课程判异常。
+- **切章节奏**：设置页「章节与测验」可调「切换最小间隔（秒）」「每小时最多切换（次）」（默认 60）「切换失败重试次数」「重试间隔（秒）」；想稳一点就把最小间隔调到 10–15 秒、每小时 10–20 次。
+- **未答题目**：默认「有未答题目时不提交」；确认 AI 命中率后再考虑「即使有未答题目也提交」。
 - **首次用新课程**先关「答完自动提交」，跑一遍看命中率，再打开。
 - **考试页**：守卫保持开启；`exam.autoAnswer` 关掉可退化成「只看不答」。
 - **批量题数**：DeepSeek 6–8 题/次最优；4k 上下文模型降到 3–4。
@@ -181,19 +186,24 @@ manifest 校验通过：0 error / 0 warn
 
 **Q：标签页切到后台 / 窗口最小化，视频会继续播吗？** 会。1.7.0 起 `keepalive.js` 伪装 Page Visibility（`hidden=false`、`visibilityState='visible'`，拦截 `visibilitychange`），并在顶层 frame 输出一路极低音量保活音频（≈ -54 dBFS，听不见），避免隐藏标签页被 Chrome 节流 / 冻结，状态可在 `<html data-cxp-keepalive>` 查看（`armed` 待手势 / `audio` 保活中 / `child` 子帧）。保活音频受浏览器自动播放策略约束，**页面加载后第一次点击 / 按键 / 滚动**才会启动。
 
-**Q：多个视频之间来回跳 / 一直抢播放？** 同章多个视频任务点（并列的 `.ans-attach-ct` 块）按页面顺序**只驱动第一个未完成视频**：已完成（`.ans-job-finished`）或排在后面的视频不自动播放，并交出顶层租约；播完一个自动接下一个，本章全部完成后才切章。另外顶层 `CXP.videoLease` 单一租约 + 1.2 秒心跳广播（刷新各帧租约时间，15 秒未续才允许重新竞争），刚恢复播放 4 秒内又被外部暂停则主动让出 30 秒。
+**Q：多个视频之间来回跳 / 一直抢播放？** 同章多个视频任务点（并列的 `.ans-attach-ct` 块）按页面顺序**只驱动第一个未完成视频**：已完成（只认 `.ans-job-finished` 类名）或排在后面的视频不自动播放、直接暂停并交出顶层租约；播完一个自动接下一个，本章全部完成后才切章。顶层 `CXP.videoLease` 单一租约每 1.2 秒心跳广播（刷新各帧租约时间，15 秒未续才允许重新竞争），刚恢复播放 4 秒内又被外部暂停则主动让出 30 秒。实测同章 8 个视频时，任一时刻只有 1 个在播，播完一个自动切下一个。
+
+**Q：关掉「自动化」后视频还会自动播放 / 续播吗？** 不会。总开关会保存 `paused=true` 并广播 `pause` 到所有 frame，暂停正在播放的视频；`canDrive()` 带 `cfg.paused` 门禁——误暂停后的 900ms 续播、倍速强制、看门狗续播全部失效，状态栏显示 `⏸ 已暂停`。手动点击播放不受影响。
 
 **Q：视频停在结尾前几秒不动，也不切章？** 1.7.0 起 `video.js` 有「尾声卡播看门狗」：进度停滞 ≥8 秒判定卡播，先轻推恢复播放；距结尾 ≤20 秒时直接推进到结尾并请求切章。日志会写 `视频进度停滞…尝试恢复播放` → `尾声卡播…推进到结尾并请求切章`。
 
-**Q：章节做完了不自动下一节？** `nav.watchDone()` 每 3 秒检查：本页所有 `.ans-attach-ct/.ans-job` 都含「任务点已完成」时切下一节；没有任务点容器时看页面文案。进页面先等 4 秒，避免瞬间连跳。若触发失败会按「重试次数 / 重试间隔」重试，面板状态栏显示 `下一节重试 2/4`。设置页「章节与测验」可调「切换最小间隔」「每小时最多切换（次）」「重试次数 / 重试间隔」：
+**Q：章节做完了不自动下一节？** `nav.watchDone()` 每 3 秒检查：优先读目录的 `.jobUnfinishCount`（本章未完成任务点数）与 `.icon_Completed` / 「已完成」标记；没有目录信息时再看本页 `.ans-attach-ct/.ans-job` 是否都已标 `.ans-job-finished` 或「任务点已完成」。进页面先等 4 秒，避免瞬间连跳。视频播完时也会先判整章是否全部完成——还有任务点就交给下一个视频，不提前点「下一节」。若触发失败会按「重试次数 / 重试间隔」重试，面板状态栏显示 `下一节重试 2/4`。设置页「章节与测验」可调「切换最小间隔（秒）」「每小时最多切换（次）」「切换失败重试次数」「重试间隔（秒）」：
 
 | 日志 | 原因 | 处理 |
 | --- | --- | --- |
 | `没找到「下一节」入口` | 不在章节列表页，或改版换了位置 | 改 `nav.js` 的 `NEXT_SELECTORS` |
 | `点击后页面没有变化` | 有遮罩拦着 / 章节被锁定（前置任务点没完成平台不让跳） | 手动完成前置任务点 |
+| `平台提示「当前章节还有任务点未完成」，暂不切章` | 本章还有未完成任务点（如多视频只播完一个 / 同章测验未做） | 不是故障；剩余任务点完成后会自动再切 |
 | `连续失败 N 次，暂时放弃` | 已放弃，5 分钟内不再自动尝试 | 手动切一节即恢复 |
 
-**Q：PPT / 文档类任务点不会自己往下走？** `reader.js` 按页面内容识别（`iframe[src*="pan-yz|m-screen|office|pdf|viewer"]` 或可滚容器），每次滚动 240px，到底后点击「下一页 / 下一张」（间隔 ≥2.5 秒）。设置页可调 `reader.autoScroll`、`reader.scrollStep`。
+**Q：提交作业后日志还刷「选项点击没生效 / 答案写入失败」？** 1.7.0 起 `quiz.js` 识别 `selectWorkQuestionYiPiYue`（标题「查看已批阅作业」的只读结果页）后直接跳过，只记一行 `已批阅的结果页（只读），跳过自动作答`，不会再把已批阅结果页当成新的待答页重答一遍。
+
+**Q：PPT / 文档类任务点不会自己往下走？** `reader.js` 按页面内容识别（`iframe[src*="pan-yz|m-screen|office|pdf|viewer"]` 或可滚容器），每次滚动 240px，到底后点击「下一页 / 下一张」（间隔 ≥2.5 秒）。任务点块带上 `.ans-job-finished` 后立即停止滚动 / 翻页并只记一次日志（跨域 `pan-yz` 子帧由外层 `postMessage` 告知），不再周期性刷「文档任务点：发送 → 翻页」。设置页可调 `reader.autoScroll`、`reader.scrollStep`。
 
 **Q：答完不自动提交？** 提交判定看**页面真实状态**（每题是否真的选了 / 填了）。按日志分流：
 
@@ -270,7 +280,7 @@ ID     : clmnmdkhjdacieefnmcfdjhbgpaneaeo  （与本仓库路径一致）
 
 完整变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
-- `1.7.0` 悬浮窗交互重构（底栏「自动化」总开关接管暂停键，排除故障 / 设置移入底栏，新增清理运行日志，右上角仅留折叠键）、AI 运行指示灯、多视频页面仲裁、自定义 div 选项写入修复、尾声卡播看门狗、**视频后台保活**（切后台 / 最小化继续播放）；自检 213 条断言。
+- `1.7.0` 悬浮窗交互重构（底栏「自动化」总开关接管暂停键，排除故障 / 设置移入底栏，新增清理运行日志，右上角仅留折叠键）、AI 运行指示灯、**同章多视频按任务点顺序单播**（只驱动第一个未完成视频 + 租约 1.2 秒心跳 + 播完自动接下一个）、自定义 div 选项写入修复、尾声卡播看门狗、**视频后台保活**（切后台 / 最小化继续播放）、已批阅结果页跳过自动作答、切章改读目录未完成任务点计数（被平台弹窗拦下时等待不重试）、文档 / PPT 任务点完成后停止翻页、设置页新增「每小时最多切换（次）」且间隔项改按秒填写、关闭自动化后不再自动续播；自检 **231 条断言**。
 - `1.6.0` **移除本地题库与外部题库**，答题链路简化为 AI 单通道：删除 `core/bank.js` 与 `modules/collector.js`，删除后台 `queryTiku` 与设置页题库相关区块；新增主世界提交响应观察器（net-hook.js，world:MAIN）、面板 Shadow DOM 隔离（panel-css.js 由 panel.css 生成）、浮窗按 Unipus 工作台风格改版（Apple HIG 毛玻璃）、页面结构快照导出（snapshot.js）；自检 194 条断言。
 - `1.5.5` 提交确认链路修复、学习通内联字体反爬明文还原、设置页运行日志看板、AI 兜底「拉取模型」下拉、悬浮窗八向缩放与拖拽性能优化、悬浮窗一键暂停键；修复 TDZ 崩溃与服务商 400 自动降级重试。
 - `1.5.4` 防御性安全加固、权限收窄、稳定性与构建工具链修复（密钥独立存储 `cx_secrets`、油猴 `GM_getValue/GM_setValue` 沙箱、隔离世界跨帧通信与白名单、发布脚本与 CI 同步校验）。
@@ -282,7 +292,7 @@ ID     : clmnmdkhjdacieefnmcfdjhbgpaneaeo  （与本仓库路径一致）
 ## 开发
 
 ```bash
-node tools/selftest.mjs            # 逻辑自检（DOM 垫片 + 213 条断言）
+node tools/selftest.mjs            # 逻辑自检（DOM 垫片 + 231 条断言）
 node tools/validate.mjs            # manifest 与安全/引用文件校验
 node tools/build-userscript.mjs    # 生成 dist/cx-helper.user.js
 node tools/build-userscript.mjs --check  # 校验 dist 与源码同步
@@ -300,7 +310,7 @@ GITHUB_TOKEN=xxx node tools/push-api.mjs             # 实际推送
 
 它按 `git ls-tree -r -z HEAD` 与远端 tree 比对，保留真实文件模式，只上传内容有变化的 blob，删除也同步，不会覆盖远端其它文件。
 
-改选择器只动三处：`video.js` 的 `VIDEO_SELECTORS / PLAY_SELECTORS / QUIZ_SELECTORS`、`quiz.js` 的 `Q_SELECTORS`、`nav.js` 的 `NEXT_SELECTORS`。
+改选择器只动四处：`video.js` 的 `STRONG_VIDEO_SELECTORS / PLAY_SELECTORS / QUIZ_SELECTORS`、`quiz.js` 的 `Q_SELECTORS / SUBMIT_SELECTORS`、`nav.js` 的 `NEXT_SELECTORS`、`reader.js` 的翻页 / 滚动识别规则。
 
 CI（`.github/workflows/ci.yml`）在每次 push 跑 `validate` + `selftest` + `dist/` 同步校验，断言不全绿不会过。
 
