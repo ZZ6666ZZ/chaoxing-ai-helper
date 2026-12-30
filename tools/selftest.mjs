@@ -1278,6 +1278,51 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
     return [other, mine, empty, v.isSelfVisible()];
   })(), [false, true, true, true]);
 
+  check('多视频同章：按任务点块顺序只驱动第一个未完成的视频',
+    videoJs.includes('videoRole') && videoJs.includes('isDesignatedVideo') &&
+    videoJs.includes('ans-job-finished') && videoJs.includes('releaseLease') &&
+    videoJs.includes('本章还有未完成任务点') && videoJs.includes('allTasksDone') &&
+    videoJs.includes('if (CXP.cfg && CXP.cfg.paused) return false;') &&
+    bootJs.includes("owner: lease.owner || ''"), true);
+
+  check('多视频排序运行时：第一个未完成才 active，已完成块跳过，非任务点帧退化为旧行为', (() => {
+    const mkBlock = (done) => ({
+      className: 'ans-attach-ct videoContainer' + (done ? ' ans-job-finished' : ''),
+      classList: { contains: (c) => c === 'ans-job-finished' && !!done },
+      querySelector: (sel) => (String(sel).indexOf('ans-job-finished') >= 0 && done ? {} : null),
+      querySelectorAll: () => []
+    });
+    const blocks = [mkBlock(false), mkBlock(false), mkBlock(true)];
+    const prevQSA = document.querySelectorAll;
+    const prevFE = sandbox.frameElement;
+    document.querySelectorAll = () => blocks;
+    const ownerOf = (el) => ({ closest: () => el });
+    sandbox.frameElement = ownerOf(blocks[0]);
+    const r0 = CXP.video.videoRole();
+    sandbox.frameElement = ownerOf(blocks[1]);
+    const r1 = CXP.video.videoRole();
+    sandbox.frameElement = ownerOf(blocks[2]);
+    const r2 = CXP.video.videoRole();
+    sandbox.frameElement = ownerOf(null);
+    const r3 = CXP.video.videoRole();
+    document.querySelectorAll = prevQSA;
+    if (prevFE === undefined) delete sandbox.frameElement; else sandbox.frameElement = prevFE;
+    return [r0.active, r1.active, r2.done, r2.active, r0.index, r0.first, r0.total, r3.known, r3.active];
+  })(), [true, false, true, false, 0, 0, 3, false, true]);
+
+  check('租约心跳：同一 owner 重复广播刷新租约时间，不再 15 秒后误判过期', (() => {
+    const v = CXP.video;
+    const saved = { owner: v.leaseOwner, at: v.leaseAt, el: v.el };
+    v.el = null;
+    v.setLease('other-frame');
+    v.leaseAt = Date.now() - 20000;
+    const stale = v.hasLease();
+    v.setLease('other-frame');
+    const fresh = v.hasLease();
+    v.leaseOwner = saved.owner; v.leaseAt = saved.at; v.el = saved.el;
+    return [stale, fresh];
+  })(), [true, false]);
+
   check('尾声卡播看门狗在 tick 内监测进度停滞（分级唤醒 + 收尾）',
     videoJs.includes('checkStall(v, Date.now())') && videoJs.includes('STALL_MS') &&
     videoJs.includes('STALL_TAIL_SEC') && videoJs.includes('尾声卡播') &&

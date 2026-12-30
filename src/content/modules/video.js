@@ -191,6 +191,64 @@
     return true;
   };
 
+  /* ---------------- 同章多视频任务点排序 ----------------
+     学习通把多个视频作为并列的 .ans-attach-ct 任务点块放在同一个 cards 帧里，
+     每个视频 iframe 与 cards 同源，可以用 window.frameElement 找到自己所属的块。
+     这里确定「本帧是不是当前第一个未完成的视频任务点」：只有它才能驱动播放，
+     已完成或排在后面的帧一律不抢，从根本上避免 8 个视频同时开播 / 来回跳。 */
+  const ownTaskBlock = () => {
+    try {
+      const fe = window.frameElement;
+      if (!fe || !fe.closest) return null;
+      return fe.closest('.ans-attach-ct, .ans-job');
+    } catch (_) {
+      return null;
+    }
+  };
+
+  /* 只看学习通真正维护的完成类名；图标上的 aria-label/文案在未完成块上也可能写着「任务点已完成」，不能作为依据 */
+  const blockFinished = (b) => {
+    if (!b) return false;
+    try {
+      if (b.classList && b.classList.contains('ans-job-finished')) return true;
+      return !!(b.querySelector && b.querySelector('.ans-job-finished'));
+    } catch (_) {
+      return false;
+    }
+  };
+
+  /**
+   * @returns {{known: boolean, done: boolean, active: boolean, index: number, first: number, total: number}}
+   * known=false 表示当前帧不在任务点块里（旧版页面/顶层直嵌视频），退化为租约仲裁的旧行为
+   */
+  const videoRole = () => {
+    const own = ownTaskBlock();
+    if (!own) return { known: false, done: false, active: true, index: -1, first: -1, total: 0 };
+    try {
+      const doc = own.ownerDocument || document;
+      const all = Array.prototype.slice.call(doc.querySelectorAll('.ans-attach-ct, .ans-job')).filter((b) => {
+        if (b === own) return true;
+        if (/video/i.test(String(b.className || ''))) return true;
+        const f = b.querySelector && b.querySelector('iframe');
+        return !!(f && /modules\/video/i.test(f.getAttribute('src') || ''));
+      });
+      const index = all.indexOf(own);
+      let first = -1;
+      for (let i = 0; i < all.length; i++) {
+        if (!blockFinished(all[i])) { first = i; break; }
+      }
+      const done = blockFinished(own);
+      return { known: true, done: done, active: !done && index === first, index: index, first: first, total: all.length };
+    } catch (_) {
+      return { known: false, done: false, active: true, index: -1, first: -1, total: 0 };
+    }
+  };
+
+  const isDesignatedVideo = () => {
+    const r = videoRole();
+    return !r.known || r.active;
+  };
+
   /* 顶层租约：只有当前活跃帧能驱动播放；租约超时（owner 停报 15s）后可重新竞争 */
   const hasLease = () => {
     if (!V.leaseOwner) return true;
@@ -199,17 +257,29 @@
   };
 
   V.setLease = (owner) => {
-    if (owner === V.leaseOwner) return;
-    V.leaseOwner = owner || '';
+    const next = owner || '';
+    /* 同一 owner 的周期性心跳广播也要刷新时间，否则 15 秒后各帧都会误以为租约过期 */
+    if (next === V.leaseOwner) { V.leaseAt = Date.now(); return; }
+    V.leaseOwner = next;
     V.leaseAt = Date.now();
-    if (owner && owner !== V.id && V.el && !V.el.paused) {
+    if (next && next !== V.id && V.el && !V.el.paused) {
       try { V.el.pause(); } catch (_) {}
     }
   };
 
-  /** 是否允许驱动播放（播放/倍速）。非任务点、隐藏帧、非活跃帧只做静音，不抢焦点 */
+  /** 主动交出播放租约（视频播完/非当前任务点时调用，让下一个视频立即接棒） */
+  const releaseLease = () => {
+    if (V.leaseOwner !== V.id) return;
+    try { CXP.toTop({ type: 'video_claim', op: 'release', id: V.id }); } catch (_) {}
+    V.leaseOwner = '';
+    V.leaseAt = 0;
+  };
+
+  /** 是否允许驱动播放（播放/倍速）。非任务点、隐藏帧、非活跃帧、非当前应播视频只做静音，不抢焦点 */
   const canDrive = () => {
+    if (CXP.cfg && CXP.cfg.paused) return false;   // 自动化已关闭：绝不自动续播
     if (!isSelfVisible()) return false;
+    if (!isDesignatedVideo()) return false;
     if (!hasLease()) return false;
     if (V.yieldUntil && Date.now() < V.yieldUntil) return false;
     if (CXP.cfg.video && CXP.cfg.video.onlyTaskPoint === false) return true;
@@ -476,8 +546,16 @@
     };
     CXP.status.video = payload;
     CXP.toTop({ type: 'status', key: 'video', value: payload });
-    if (!v.paused && (!V.yieldUntil || Date.now() >= V.yieldUntil)) {
+    if (!v.paused && (!V.yieldUntil || Date.now() >= V.yieldUntil) && isDesignatedVideo()) {
       CXP.toTop({ type: 'video_claim', op: 'playing', id: V.id });
+    }
+  };
+
+  const requestNextChapter = (reason) => {
+    if (window.top === window) {
+      if (CXP.nav) CXP.nav.goNext(reason, { task: true });
+    } else {
+      CXP.toTop({ type: 'cmd', cmd: 'next', reason: reason, task: true });
     }
   };
 
@@ -496,13 +574,36 @@
     if (now - (V.lastEndAt || 0) < 60000) return;
     V.lastEndAt = now;
 
-    CXP.log('任务点视频播放完成（' + CXP.fmt(v.duration) + '），请求切换下一节');
+    /* 播完立刻交出播放租约：多视频章节里下一个未完成任务点的视频可以马上接棒 */
+    releaseLease();
 
-    if (window.top === window) {
-      if (CXP.nav) CXP.nav.goNext('video-ended', { task: true });
-    } else {
-      CXP.toTop({ type: 'cmd', cmd: 'next', reason: 'video-ended', task: true });
+    /* 本章还有未完成任务点（例：一章里并列多个视频）：绝不请求切章（会被平台
+       「当前章节还有任务点未完成」弹窗拦下），只让下一个任务点视频接着播；
+       等平台把任务点状态刷新为全部完成后，再补发一次切章请求。 */
+    let chapterDone = true;
+    try {
+      if (CXP.nav && typeof CXP.nav.allTasksDone === 'function') chapterDone = !!CXP.nav.allTasksDone();
+    } catch (_) { chapterDone = true; }
+
+    if (!chapterDone) {
+      const key = String(v.currentSrc || v.src || '');
+      if (V.endRecheckKey !== key) {
+        V.endRecheckKey = key;
+        CXP.log('本章还有未完成任务点，暂不切章（交由下一个任务点视频继续）');
+        setTimeout(() => {
+          try {
+            const done = CXP.nav && typeof CXP.nav.allTasksDone === 'function' ? !!CXP.nav.allTasksDone() : true;
+            if (!done) return;
+            CXP.log('任务点视频播放完成（' + CXP.fmt(v.duration) + '），请求切换下一节');
+            requestNextChapter('video-ended');
+          } catch (_) {}
+        }, 3000);
+      }
+      return;
     }
+
+    CXP.log('任务点视频播放完成（' + CXP.fmt(v.duration) + '），请求切换下一节');
+    requestNextChapter('video-ended');
   };
 
   /* ---------------- 尾声卡播看门狗 ----------------
@@ -659,6 +760,20 @@
       }
       apply(v);
 
+      /* 同章多视频任务点：按页面顺序只驱动「第一个未完成的视频任务点」。
+         已完成或排在后面的帧不自动播放/续播，并交出租约，避免多视频同时抢播来回跳。 */
+      const role = videoRole();
+      V.roleKnown = role.known;
+      V.roleDone = role.done;
+      V.roleActive = role.active;
+      if (role.known && (role.done || !role.active)) {
+        if (CXP.cfg.video.autoPlay && !v.paused && !v.ended) {
+          try { v.pause(); } catch (_) {}
+        }
+        releaseLease();
+        return;
+      }
+
       if (!v.paused && !v.ended) V.sawPlaying = true;
 
       if (CXP.cfg.video.quizAuto) {
@@ -723,4 +838,6 @@
   V.isSelfVisible = isSelfVisible;
   V.hasLease = hasLease;
   V.checkStall = checkStall;
+  V.videoRole = videoRole;
+  V.isDesignatedVideo = isDesignatedVideo;
 })();

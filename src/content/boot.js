@@ -255,9 +255,11 @@
                   lease.ts = now;
                 }
               }
-              if (lease.owner && (changed || now - lease.lastBroadcast > 1200)) {
+              /* 变更（含释放租约 owner=''）立即广播；持有者未变时按 1.2s 心跳广播，
+                 让各帧持续刷新 V.leaseAt，不会 15 秒后误判租约过期又一起抢播 */
+              if (changed || (lease.owner && now - lease.lastBroadcast > 1200)) {
                 lease.lastBroadcast = now;
-                CXP.broadcast({ type: 'cmd', cmd: 'video_lease', owner: lease.owner });
+                CXP.broadcast({ type: 'cmd', cmd: 'video_lease', owner: lease.owner || '' });
               }
             }
           }
