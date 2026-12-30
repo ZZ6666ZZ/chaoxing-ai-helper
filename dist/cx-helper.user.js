@@ -3548,6 +3548,17 @@ window.CXP_FONT_TABLE = {
     return text.indexOf(DONE_MARK) >= 0 && !UNDONE_MARK.test(text);
   };
 
+  /* 目录完成标记：学习通在已学完的章节目录行上标 .icon_Completed / 「已完成」。
+     章节停在无任务点容器的页签（如「随堂思考题」）时，页面里根本找不到 .ans-job 块，
+     只能靠目录这一处权威标记判定整章完成。 */
+  const chapterMarkedDone = () => {
+    const active = CXP.qa('.posCatalog_active, .posCatalog_select.active, .catalog_points_blue')[0] || null;
+    if (!active) return false;
+    if (CXP.q('.icon_Completed, .ans-job-finished', active)) return true;
+    const t = CXP.text(active);
+    return t.indexOf('已完成') >= 0 && !UNDONE_MARK.test(t);
+  };
+
   N.allTasksDone = () => {
     const blocks = CXP.qa('.ans-attach-ct, .ans-job').filter((el) => !CXP.inPanel(el));
     if (blocks.length) {
@@ -3559,9 +3570,10 @@ window.CXP_FONT_TABLE = {
       const target = taskBlocks.length ? taskBlocks : blocks;
       return target.every(blockIsDone);
     }
-    // 没有任务点容器时，退化看页面文案（单任务点章节常见；含"未完成"则不判完成）
+    // 当前页签没有任务点容器：先看页面文案（含"未完成"则不判完成），再退回目录「已完成」标记
     const bodyText = CXP.text(document.body);
-    return bodyText.indexOf(DONE_MARK) >= 0 && !UNDONE_MARK.test(bodyText);
+    if (bodyText.indexOf(DONE_MARK) >= 0 && !UNDONE_MARK.test(bodyText)) return true;
+    return chapterMarkedDone();
   };
 
   N.watchDone = () => {

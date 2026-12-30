@@ -640,6 +640,37 @@ check('mooc2 子元素 check_answer 识别为已作答', CXP.quiz.isAnsweredOf(m
   CXP.nav.lastSwitchAt = 0;
 }
 
+/* 6b) 章节停在非任务点页签（随堂思考题等）时，退回目录「已完成」标记判定切章 */
+{
+  const prevQA = document.querySelectorAll;
+  const prevBodyText = document.body.innerText;
+  try {
+    const doneIcon = makeEl('span');
+    const doneRow = Object.assign(makeEl('div'), {
+      innerText: '10.3 组织文化的塑造 已完成',
+      querySelector: (sel) => (String(sel).indexOf('icon_Completed') >= 0 ? doneIcon : null)
+    });
+    document.querySelectorAll = (sel) => (String(sel).indexOf('posCatalog_active') >= 0 ? [doneRow] : []);
+    document.body.innerText = '10.3 组织文化的塑造 已完成';
+    check('nav.allTasksDone 无任务点容器时回退识别目录「已完成」标记', CXP.nav.allTasksDone(), true);
+
+    const undoneRow = Object.assign(makeEl('div'), {
+      innerText: '10.4 组织文化的变革',
+      querySelector: () => null
+    });
+    document.querySelectorAll = (sel) => (String(sel).indexOf('posCatalog_active') >= 0 ? [undoneRow] : []);
+    document.body.innerText = '10.4 组织文化的变革';
+    check('nav.allTasksDone 目录行未标「已完成」时不误判', CXP.nav.allTasksDone(), false);
+
+    document.querySelectorAll = (sel) => (String(sel).indexOf('posCatalog_active') >= 0 ? [undoneRow] : []);
+    document.body.innerText = '任务点已完成 / 任务点未完成';
+    check('nav.allTasksDone 页面含「未完成」时仍不误判', CXP.nav.allTasksDone(), false);
+  } finally {
+    document.querySelectorAll = prevQA;
+    document.body.innerText = prevBodyText;
+  }
+}
+
 /* 7) reader 识别 ananas/modules/pdf 文档帧 + 多容器跳过已到底容器 */
 setLocation('mooc1.chaoxing.com', '/ananas/modules/pdf/index.html');
 check('ananas/modules/pdf 识别为文档帧', CXP.reader.isDocFrame(), true);
