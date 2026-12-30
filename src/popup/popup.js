@@ -5,7 +5,7 @@
   const PATH_IDS = [
     'enabled',
     'video.autoPlay', 'video.muted', 'video.speed', 'video.skipIntroSec', 'video.minTaskDurationSec', 'video.onlyTaskPoint', 'video.quizAuto', 'video.guessOnMiss',
-    'nav.autoNext', 'nav.delayMs', 'nav.maxRetries', 'nav.retryDelayMs',
+    'nav.autoNext', 'nav.delayMs', 'nav.maxPerHour', 'nav.maxRetries', 'nav.retryDelayMs',
     'quiz.autoAnswer', 'quiz.autoSubmit', 'quiz.submitOnlyWhenSolved', 'quiz.submitAnyway', 'quiz.submitWaitSeconds',
     'reader.autoScroll',
     'exam.guard', 'exam.autoAnswer',
@@ -247,6 +247,7 @@
         if (el.type === 'number' || el.type === 'range') v = Number(v);
         if (path === 'fuzzyThreshold') v = Math.min(1, Math.max(0.5, Number(v) || 0.82));
         if (path === 'ai.batchSize') v = Math.min(10, Math.max(1, Number(v) || 6));
+        if (path === 'nav.maxPerHour') v = Math.min(200, Math.max(5, Math.round(Number(v) || 60)));
 
         setPath(cfg, path, v);
         if (path === 'ai.model') syncModelSelect();

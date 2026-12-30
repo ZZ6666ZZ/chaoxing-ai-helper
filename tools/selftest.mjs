@@ -1183,6 +1183,11 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
 
   check('模型下拉标注不可用于答题的模型（翻译/向量/语音/审核）',
     ['modelTag', '不适合答题', 'translat', 'embed', 'speech'].every((k) => popupJs.includes(k)), true);
+
+  check('设置页可自定义每小时最多切章次数（nav.maxPerHour）',
+    popupHtml.includes('id="nav.maxPerHour"') &&
+    popupJs.includes("'nav.maxPerHour'") &&
+    popupJs.includes("path === 'nav.maxPerHour'"), true);
 }
 
 /* ---------------- 悬浮面板尺寸 ---------------- */
