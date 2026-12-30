@@ -50,8 +50,8 @@
 | 章节导航 | 视频结束自动下一节：四级选择器兜底 + 冷却 + 生效校验 |
 | 阅读任务点 | PDF/PPT/文档阅读器自动滚动与翻页（默认开启） |
 | AI 作答 | DeepSeek / OpenAI / 智谱 / Kimi / 通义 / 自定义中转，JSON 模式 + 超时 + 429/5xx 重试；支持拉取模型列表 |
-| 面板 | 参考 Unipus 工作台重做的浅色毛玻璃浮窗（Apple HIG）：磨砂头部（品牌图标 / Helper / 版本 / 页面类型）+ 头栏图标按钮（设置 / 导出快照 / 暂停 / 折叠）、状态行、深色控制台日志（过滤启动/热重载/挂载等例行噪声，警告与错误始终保留；设置页日志看板仍为全量）、蓝色主按钮「立即答题」；折叠收成胶囊；`Alt+X` 显隐；**Shadow DOM 隔离**（页面样式进不来、面板样式不泄出，`inPanel` 沿 host 穿透识别） |
-| **页面快照** | 面板头部「导出快照」图标 / 设置页日志看板「页面快照」：DOM 骨架摘要 + 关键选择器命中数 + 各 frame 概况 + 模块运行状态 + 脱敏配置与日志，导出 `cx-snapshot-*.json` 便于学习通改版后排障 |
+| 面板 | 参考 Unipus 工作台重做的浅色毛玻璃浮窗（Apple HIG）：磨砂头部（品牌图标 / Helper / 版本 / 页面类型 / 折叠按钮）、状态行、深色控制台日志（过滤启动/热重载/挂载等例行噪声，警告与错误始终保留；设置页日志看板仍为全量）、底栏整行「自动化 · 开/关」主开关（关闭时转红警示，停掉播放/答题/提交/切章）+「排除故障」「设置」两个按钮；折叠收成胶囊；`Alt+X` 显隐；**Shadow DOM 隔离**（页面样式进不来、面板样式不泄出，`inPanel` 沿 host 穿透识别） |
+| **页面快照** | 面板底栏「排除故障」按钮 / 设置页日志看板「页面快照」：DOM 骨架摘要 + 关键选择器命中数 + 各 frame 概况 + 模块运行状态 + 脱敏配置与日志，导出 `cx-snapshot-*.json` 便于学习通改版后排障 |
 
 跨 iframe：学习通把播放器、章节内容、测验分装在多层 iframe。扩展 `all_frames: true` 注入，扩展模式下子 frame 与顶层通过隔离世界 `chrome.runtime` / `chrome.tabs` 经由后台中继通信（油猴模式下使用严格校验 origin 与窗口关系的 `postMessage`）。
 
@@ -135,7 +135,7 @@ cx-helper/
 │   │   ├── modules/quiz.js        测验/作业/考试（AI 求解 + 考试守卫 + 复核定位）
 │   │   ├── modules/nav.js         自动下一节
 │   │   ├── modules/reader.js      阅读任务点
-│   │   └── ui/panel.js|css        悬浮面板（Shadow DOM，含复核清单、八向缩放、暂停键、导出快照）
+│   │   └── ui/panel.js|css        悬浮面板（Shadow DOM，含复核清单、八向缩放、自动化开关、排除故障、设置）
 │   └── popup/                     设置页（popup + options 同页）
 └── tools/
     ├── build-userscript.mjs       构建/校验 dist/cx-helper.user.js
@@ -244,7 +244,7 @@ CX Helper v1.4.6 启动（扩展清单 v1.4.6）· mooc1.chaoxing.com/mycourse/s
 
 **Q：怎么知道插件在本页到底看到了什么？**
 
-面板头部点 **「导出快照」** 图标（设置页日志看板里的「页面快照」同效），下载的 `cx-snapshot-*.json` 里包含 iframe / 可滚容器 / 任务点块 / 翻页按钮等诊断信息：
+面板底栏点 **「排除故障」** 按钮（设置页日志看板里的「页面快照」同效），下载的 `cx-snapshot-*.json` 里包含 iframe / 可滚容器 / 任务点块 / 翻页按钮等诊断信息：
 
 ```
 页面：study · mooc1.chaoxing.com/mycourse/studentstudy?chapterId=...

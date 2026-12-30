@@ -141,7 +141,7 @@
     } catch (_) {}
   }, 3000));
 
-  const ALLOWED_CMDS = new Set(['next', 'scroll', 'mark', 'unmark', 'solve', 'submit', 'scan', 'pause', 'resume']);
+  const ALLOWED_CMDS = new Set(['next', 'scroll', 'mark', 'unmark', 'solve', 'submit', 'scan', 'pause', 'resume', 'video_lease']);
   const setPaused = (on) => {
     if (!CXP.cfg) return;
     CXP.cfg.paused = !!on;
@@ -172,9 +172,14 @@
     } else if (d.cmd === 'resume') {
       setPaused(false);
       if (CXP.video && CXP.video.resumeAll) runAsync(() => CXP.video.resumeAll(), '恢复');
+    } else if (d.cmd === 'video_lease') {
+      if (CXP.video && CXP.video.setLease) CXP.video.setLease(d.owner);
     }
   };
   CXP._dispatchCmd = dispatchCmd;
+
+  /* 顶层视频租约：同源多视频 iframe 各自上报，只允许一个活跃帧驱动播放，避免来回抢 */
+  CXP.videoLease = { owner: '', ts: 0, lastBroadcast: 0 };
 
   /* 顶层页面代点确认弹窗：学习通的「确认提交？」等弹窗挂在顶层，
      而提交按钮位于作业 iframe，iframe 的 clickConfirm 扫不到顶层文档。 */
@@ -233,6 +238,28 @@
             else if (p.type === 'status') CXP.toTop(p);
             else if (p.type === 'cmd' && p.cmd === 'next') dispatchCmd(p);
             else if (p.type === 'confirm') runAsync(() => confirmTopModal(), '确认弹窗');
+            else if (p.type === 'video_claim') {
+              const lease = CXP.videoLease;
+              const now = Date.now();
+              let changed = false;
+              if (typeof p.id === 'string' && p.id) {
+                if (p.op === 'release' && lease.owner === p.id) {
+                  lease.owner = '';
+                  lease.ts = 0;
+                  changed = true;
+                } else if (p.op === 'playing' || !lease.owner || now - lease.ts > 15000) {
+                  if (lease.owner !== p.id) changed = true;
+                  lease.owner = p.id;
+                  lease.ts = now;
+                } else if (lease.owner === p.id) {
+                  lease.ts = now;
+                }
+              }
+              if (lease.owner && (changed || now - lease.lastBroadcast > 1200)) {
+                lease.lastBroadcast = now;
+                CXP.broadcast({ type: 'cmd', cmd: 'video_lease', owner: lease.owner });
+              }
+            }
           }
           respond({ ok: true });
           return;

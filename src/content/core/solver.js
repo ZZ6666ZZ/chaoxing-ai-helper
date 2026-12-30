@@ -33,7 +33,11 @@
   ]);
 
   const S = (CXP.solver = {
-    stats: { ai: 0, miss: 0 }
+    stats: { ai: 0, miss: 0 },
+    /* 供悬浮窗实时显示「AI 答题中」：busy 为在途批次数，round 为本轮进度 */
+    busy: 0,
+    running: false,
+    round: { done: 0, total: 0 }
   });
 
   S.resetStats = () => {
@@ -103,6 +107,8 @@
       }
     }
 
+    S.round = { done: 0, total: toAsk.length };
+
     for (let i = 0; i < toAsk.length; i += size) {
       const chunk = toAsk.slice(i, i + size);
       const payload = {
@@ -114,23 +120,31 @@
         }))
       };
 
-      const res = await CXP.send({ type: 'cx_ai_answer', payload: payload });
+      S.busy++;
+      S.running = true;
+      try {
+        const res = await CXP.send({ type: 'cx_ai_answer', payload: payload });
 
-      if (!res || res.error) {
-        if (res && res.error) CXP.log('AI 请求失败：' + res.error, 'warn');
-        continue;
-      }
-
-      const answers = res.answers || (res.answer ? [{ i: 1, answer: res.answer }] : []);
-      for (let j = 0; j < chunk.length; j++) {
-        const entry = chunk[j];
-        const found = answers.find((a) => Number(a.i) === j + 1);
-        if (found && found.answer) {
-          S.stats.ai++;
-          const r = { answer: found.answer, source: 'AI' };
-          putLru(aiCache, entry.key, r);
-          results[entry.index] = r;
+        if (!res || res.error) {
+          if (res && res.error) CXP.log('AI 请求失败：' + res.error, 'warn');
+          continue;
         }
+
+        const answers = res.answers || (res.answer ? [{ i: 1, answer: res.answer }] : []);
+        for (let j = 0; j < chunk.length; j++) {
+          const entry = chunk[j];
+          const found = answers.find((a) => Number(a.i) === j + 1);
+          if (found && found.answer) {
+            S.stats.ai++;
+            const r = { answer: found.answer, source: 'AI' };
+            putLru(aiCache, entry.key, r);
+            results[entry.index] = r;
+          }
+        }
+      } finally {
+        S.busy = Math.max(0, S.busy - 1);
+        S.running = S.busy > 0;
+        S.round.done = Math.min(S.round.total, S.round.done + chunk.length);
       }
 
       await CXP.sleep(150);

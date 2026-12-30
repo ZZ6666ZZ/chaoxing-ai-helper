@@ -501,6 +501,28 @@ const mooc2Q = Object.assign(makeEl('div'), {
 check('mooc2 单字选项「对/错」可正常识别', CXP.quiz.readOptionsOf(mooc2Q).length, 2);
 check('mooc2 子元素 check_answer 识别为已作答', CXP.quiz.isAnsweredOf(mooc2Q), true);
 
+/* 自定义 div 新皮肤：通用选项发现 + 多目标点击 + 选中态识别 */
+{
+  const quizJs = fs.readFileSync(path.join(ROOT, 'src/content/modules/quiz.js'), 'utf8');
+  check('自定义 div 选项：通用发现与多目标点击增强',
+    quizJs.includes('fromOptionLike') && quizJs.includes('fromJudgePair') &&
+    quizJs.includes('firePointer') && quizJs.includes('try { el.click(); } catch (_) {}') &&
+    quizJs.includes('isAnswered(questionEl)') && quizJs.includes('[诊断] 选项结构：'), true);
+
+  const activeOpt = Object.assign(makeEl('div'), { className: 'custom-option active_option', innerText: 'A. 正确' });
+  const plainOpt = Object.assign(makeEl('div'), { className: 'custom-option', innerText: 'B. 错误' });
+  const customQ = Object.assign(makeEl('div'), {
+    querySelectorAll: (sel) => sel === '.answerBg' ? [activeOpt, plainOpt] : []
+  });
+  check('新皮肤选中类名 active_option 可识别', CXP.quiz.isAnsweredOf(customQ), true);
+
+  check('新皮肤 addChoice 切换点击只发一次 click 且识别 aria-pressed',
+    quizJs.includes('try { el.click(); } catch (_) {}') &&
+    !quizJs.includes("new MouseEvent('click'") &&
+    quizJs.includes('aria-pressed') &&
+    quizJs.includes('onclick="addChoice(this);"'), true);
+}
+
 /* 5) 提交按钮跳过 #tempsave 草稿与悬浮面板自身 #cxp-submit，导航跳过面板「下一节」chip */
 {
   const prevQA = document.querySelectorAll;
@@ -641,6 +663,26 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
     const a2 = await CXP.solver.solveMany([{ idx: 0, question: 'AI缓存防重放测试题', kind: '单选' }]);
     check('solver AI 结果命中', a1.get(0)?.answer, 'C');
     check('solver 同题复用 AI 缓存不重复请求', [a2.get(0)?.answer, aiCalls], ['C', 1]);
+
+    /* 运行指示信号：请求在途时 running=true，结束后复位 */
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    CXP.send = async (msg) => {
+      if (msg.type === 'cx_ai_answer') {
+        aiCalls++;
+        await gate;
+        return { answers: [{ i: 1, answer: 'A' }] };
+      }
+      return null;
+    };
+    CXP.solver.clearCache();
+    const pending = CXP.solver.solveMany([{ idx: 0, question: 'AI运行状态指示测试题', kind: '单选' }]);
+    check('AI 请求期间 running=true 且 round 有总数',
+      [CXP.solver.running, CXP.solver.busy, CXP.solver.round.total], [true, 1, 1]);
+    release();
+    await pending;
+    check('AI 请求结束后 running/busy 复位且 round.done 递增',
+      [CXP.solver.running, CXP.solver.busy, CXP.solver.round.done], [false, 0, 1]);
   } finally {
     CXP.send = prevSend;
   }
@@ -1065,7 +1107,7 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
     panelCss.includes('backdrop-filter: none'), true);
 }
 
-/* ---------------- 悬浮窗暂停键 ---------------- */
+/* ---------------- 悬浮窗自动化开关 ---------------- */
 {
   const panelJs = fs.readFileSync(path.join(ROOT, 'src/content/ui/panel.js'), 'utf8');
   const panelCss = fs.readFileSync(path.join(ROOT, 'src/content/ui/panel.css'), 'utf8');
@@ -1076,13 +1118,14 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
   check('默认配置含暂停开关（默认不暂停）',
     sandbox.CX_DEFAULTS.paused === false, true);
 
-  check('暂停键在面板头栏且可切换',
-    panelJs.includes('class="cxp-pause"') &&
+  check('自动化开关在面板底栏且可切换',
+    panelJs.includes('id="cxp-auto"') &&
+    panelJs.includes('class="cxp-hero"') &&
     panelJs.includes('togglePause') &&
     panelJs.includes("cmd: next ? 'pause' : 'resume'"), true);
 
-  check('暂停态样式存在（警示色 + 按钮高亮）',
-    panelCss.includes('.cxp-pause.on') && panelCss.includes(':host(.cxp-paused)'), true);
+  check('自动化关闭态样式存在（警示色 + 按钮高亮）',
+    panelCss.includes('.cxp-hero.off') && panelCss.includes(':host(.cxp-paused)'), true);
 
   check('自动化循环在暂停时全部停摆',
     /cfg\.paused\)\s*return false/.test(bootJs) && videoJs.includes('if (CXP.cfg.paused) return;'), true);
@@ -1092,6 +1135,65 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
 
   check('视频支持暂停与恢复（记住是谁暂停的）',
     videoJs.includes('V.pauseAll') && videoJs.includes('V.resumeAll') && videoJs.includes('pausedByUs'), true);
+
+  check('多视频页面有可见性门禁与顶层租约仲裁',
+    videoJs.includes('isSelfVisible') &&
+    videoJs.includes('V.setLease') &&
+    videoJs.includes("type: 'video_claim'") &&
+    videoJs.includes('V.yieldUntil') &&
+    bootJs.includes('CXP.videoLease') &&
+    bootJs.includes("cmd: 'video_lease'") &&
+    bgJs.includes("'video_lease'") &&
+    bgJs.includes("payload.type === 'video_claim'"), true);
+
+  check('租约仲裁：非活跃帧不驱动，活跃帧与空租约可驱动', (() => {
+    const v = CXP.video;
+    const saved = { owner: v.leaseOwner, at: v.leaseAt, el: v.el };
+    v.el = null;
+    v.setLease('other-frame');
+    const other = v.hasLease();
+    v.setLease(v.id);
+    const mine = v.hasLease();
+    v.setLease('');
+    const empty = v.hasLease();
+    v.leaseOwner = saved.owner; v.leaseAt = saved.at; v.el = saved.el;
+    return [other, mine, empty, v.isSelfVisible()];
+  })(), [false, true, true, true]);
+
+  check('尾声卡播看门狗在 tick 内监测进度停滞（分级唤醒 + 收尾）',
+    videoJs.includes('checkStall(v, Date.now())') && videoJs.includes('STALL_MS') &&
+    videoJs.includes('STALL_TAIL_SEC') && videoJs.includes('尾声卡播') &&
+    videoJs.includes('V.checkStall = checkStall'), true);
+
+  check('卡播看门狗运行时：进度前进不打扰，停滞先轻推、尾声推进到结尾', (() => {
+    const v = CXP.video;
+    const saved = {
+      strong: v.strong, task: v.task, sawPlaying: v.sawPlaying, lastEndAt: v.lastEndAt,
+      key: v.stallKey, time: v.stallTime, at: v.stallAt, tried: v.stallTried, last: v.stallLastAt
+    };
+    const fake = {
+      currentTime: 498, duration: 503, paused: false, ended: false,
+      readyState: 4, loop: false, currentSrc: 'test.mp4', play: () => Promise.resolve()
+    };
+    v.strong = true; v.task = true; v.sawPlaying = true; v.lastEndAt = 0;
+    v.stallKey = ''; v.stallTime = 0; v.stallAt = 0; v.stallTried = 0; v.stallLastAt = 0;
+
+    const init = v.checkStall(fake, 1000);            // 登记片源
+    fake.currentTime = 499;
+    const moving = v.checkStall(fake, 2000);          // 正常前进
+    const before = v.checkStall(fake, 9000);          // 停滞未满 8 秒
+    const recover = v.checkStall(fake, 11000);        // 第一次：轻推恢复
+    fake.currentTime = 499;                           // 模拟轻推无效
+    const tailSoon = v.checkStall(fake, 18000);       // 恢复动作冷却中
+    const tail = v.checkStall(fake, 20000);           // 第二次：尾声收尾
+    const atEnd = fake.currentTime >= 502.6;
+
+    v.strong = saved.strong; v.task = saved.task; v.sawPlaying = saved.sawPlaying;
+    v.lastEndAt = saved.lastEndAt;
+    v.stallKey = saved.key; v.stallTime = saved.time; v.stallAt = saved.at;
+    v.stallTried = saved.tried; v.stallLastAt = saved.last;
+    return [init, moving, before, recover, tailSoon, tail, atEnd];
+  })(), [false, false, false, true, false, true, true]);
 
   check('面板已移除「抓答案」与「批量采集」按钮',
     !panelJs.includes('cxp-collect') && !panelJs.includes('cxp-batch') &&
@@ -1113,6 +1215,21 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
   check('日志精简只在面板侧生效（设置页日志看板仍收全量）',
     panelJs.includes('CXP.onLog((line) => P.push(line))') &&
     panelJs.includes('CXP.logs.slice(-20).forEach((line) => P.push(line))'), true);
+
+  {
+    const savedLogs = CXP.logs.slice();
+    const savedQueue = (CXP._logQueue || []).slice();
+    CXP.panel.lines.push({ t: 1, level: 'info', msg: 'test' });
+    CXP.panel.pendingLogs.push({ t: 2, level: 'info', msg: 'test' });
+    CXP.logs.push({ t: 3, level: 'info', msg: 'test' });
+    if (CXP._logQueue) CXP._logQueue.push({ t: 4, level: 'info', msg: 'test' });
+    CXP.panel.clearLogs();
+    check('清理日志清空面板与当前页日志缓冲',
+      [CXP.panel.lines.length, CXP.panel.pendingLogs.length, CXP.logs.length, (CXP._logQueue || []).length],
+      [0, 0, 0, 0]);
+    CXP.logs.push(...savedLogs);
+    if (CXP._logQueue) CXP._logQueue.push(...savedQueue);
+  }
 }
 
 /* ---------------- 本地题库与外部题库已移除 ---------------- */
@@ -1275,15 +1392,28 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
     return CXP.inPanel(inner) === true && CXP.inPanel({ closest: () => null, getRootNode: () => ({}) }) === false;
   })(), true);
 
-  check('面板头栏提供「设置 / 导出快照」图标按钮并调用 CXP.snapshot.download',
+  check('面板底栏提供「排除故障 / 设置」按钮并调用 CXP.snapshot.download',
     (() => {
-      const headAt = panelJs.indexOf("class=\"cxp-head\"");
-      const pauseAt = panelJs.indexOf("class=\"cxp-pause\"");
+      const footAt = panelJs.indexOf('class="cxp-foot"');
+      const autoAt = panelJs.indexOf('id="cxp-auto"');
       const openAt = panelJs.indexOf('id="cxp-open"');
       const snapAt = panelJs.indexOf('id="cxp-snap"');
-      return headAt >= 0 && openAt > headAt && snapAt > headAt && openAt < pauseAt && snapAt < pauseAt &&
+      return footAt >= 0 && autoAt > footAt && openAt > footAt && snapAt > footAt &&
         panelJs.includes('CXP.snapshot.download');
     })(), true);
+
+  check('面板底栏已移除「立即答题」按钮',
+    !panelJs.includes('id="cxp-solve"') && !panelJs.includes("cmd: 'solve'"), true);
+
+  check('浮窗提供 AI 答题运行指示（头栏脉冲灯 + 状态行 + 底栏扫光）',
+    panelJs.includes('cxp-ai-lamp') && panelJs.includes('cxp-ai-running') &&
+    panelJs.includes('⚡ AI 答题中') && panelJs.includes('cxp-ai-busy') &&
+    panelCss.includes(':host(.cxp-ai-running)') && panelCss.includes('@keyframes cxp-pulse') &&
+    panelCss.includes('@keyframes cxp-sweep'), true);
+
+  check('浮窗底栏提供「清理日志」按钮并整行排布',
+    panelJs.includes('id="cxp-clear"') && panelJs.includes('P.clearLogs()') &&
+    panelCss.includes('#cxp-clear'), true);
 
   check('面板已移除「立即提交 / 扫描本页」按钮及对应点击处理',
     !panelJs.includes('id="cxp-submit"') && !panelJs.includes('id="cxp-scan"') &&

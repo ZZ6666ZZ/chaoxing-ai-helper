@@ -34,7 +34,9 @@
     bolt: '<path d="M13 2 3 14h7l-1 8 10-12h-7l1-8Z" fill="currentColor" stroke="none"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
     snap: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>' +
-      '<path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>'
+      '<path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+    trash: '<path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>' +
+      '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>'
   };
 
   const ALLOWED_STATUS_KEYS = new Set(['video', 'exam']);
@@ -55,7 +57,6 @@
     /^关闭了拦截点击的弹窗$/,
     /^正在打开设置页…$/,
     /^设置页已打开$/,
-    /^已广播「立即答题」到所有 frame$/,
     /^继续处理剩余 \d+ 题$/
   ];
   const isPanelNoise = (line) =>
@@ -131,6 +132,18 @@
     if (!P.logEl) return;
     if (P.logEl.querySelector('.cxp-empty')) return;
     P.logEl.appendChild(mk('div', 'cxp-empty', '暂无日志'));
+  };
+
+  /* 清空浮窗运行日志与当前页缓冲（不动设置页日志看板历史） */
+  P.clearLogs = () => {
+    P.lines.length = 0;
+    P.pendingLogs.length = 0;
+    if (P.logEl) {
+      P.logEl.textContent = '';
+      showLogEmpty();
+    }
+    if (Array.isArray(CXP.logs)) CXP.logs.length = 0;
+    if (Array.isArray(CXP._logQueue)) CXP._logQueue.length = 0;
   };
 
   P.push = (line) => {
@@ -323,8 +336,17 @@
 
     const v = P.remote.video;
     const kind = CXP.kindName(CXP.pageKind());
-    const s = CXP.solver ? CXP.solver.stats : { ai: 0 };
+    const solver = CXP.solver || {};
+    const s = solver.stats || { ai: 0 };
     const ex = P.remote.exam;
+    const aiRunning = !!solver.running;
+    const round = solver.round || { done: 0, total: 0 };
+
+    if (P.root) {
+      P.root.classList.toggle('cxp-ai-running', aiRunning);
+      const hero = P.shadow && P.shadow.querySelector('#cxp-auto');
+      if (hero) hero.classList.toggle('cxp-ai-busy', aiRunning);
+    }
 
     let text;
     if (isPaused()) {
@@ -335,6 +357,10 @@
         ' · ' + (v.paused ? '暂停' : '播放');
     } else {
       text = kind;
+    }
+
+    if (aiRunning) {
+      text = '⚡ AI 答题中 ' + (round.done || 0) + '/' + (round.total || 0) + ' · ' + text;
     }
 
     text += ' · 答题 ' + s.ai;
@@ -348,17 +374,19 @@
     renderReview();
   };
 
-  /* ---------------- 暂停键 ---------------- */
+  /* ---------------- 自动化开关（底栏主按钮，接管原暂停键） ---------------- */
   const isPaused = () => !!(CXP.cfg && CXP.cfg.paused);
 
   const syncPauseUI = () => {
     if (!P.root) return;
-    const btn = P.shadow && P.shadow.querySelector('.cxp-pause');
+    const btn = P.shadow && P.shadow.querySelector('#cxp-auto');
     const on = isPaused();
     if (btn) {
-      btn.textContent = on ? '▶' : '⏸';
-      btn.classList.toggle('on', on);
-      btn.title = on ? '已暂停：点此恢复自动化' : '暂停全部自动化（播放/答题/提交/切章）';
+      btn.classList.toggle('off', on);
+      btn.setAttribute('aria-pressed', String(!on));
+      btn.title = on ? '自动化已关闭：点此恢复全部自动化' : '关闭全部自动化（播放/答题/提交/切章）';
+      const label = btn.querySelector('span');
+      if (label) label.textContent = on ? '自动化 · 关' : '自动化 · 开';
     }
     P.root.classList.toggle('cxp-paused', on);
   };
@@ -371,7 +399,7 @@
     try { await CXP.saveCfg(); } catch (_) {}
     /* 广播到所有 frame：各 frame 本地置位 + 暂停/恢复视频 */
     try { CXP.broadcast({ type: 'cmd', cmd: next ? 'pause' : 'resume' }); } catch (_) {}
-    CXP.log(next ? '已暂停：自动播放/答题/提交/切章全部停摆，手动按钮仍可用' : '已恢复自动化');
+    CXP.log(next ? '自动化已关闭：自动播放/答题/提交/切章全部停摆，手动按钮仍可用' : '自动化已开启');
     refreshStatus();
   };
 
@@ -399,9 +427,7 @@
         '<span class="cxp-ver">v' + CXP.VERSION + '</span>' +
         '<span class="cxp-kind">' + CXP.kindName(CXP.pageKind()) + '</span>' +
         '<span class="cxp-spacer"></span>' +
-        '<button id="cxp-open" class="cxp-ico" title="打开扩展设置页" aria-label="设置">' + svgIcon(ICON.gear) + '</button>' +
-        '<button id="cxp-snap" class="cxp-ico" title="导出页面结构快照：DOM 摘要 + 关键选择器命中 + 脱敏日志，排障/反馈用" aria-label="导出快照">' + svgIcon(ICON.snap) + '</button>' +
-        '<button class="cxp-pause" title="暂停全部自动化（播放/答题/提交/切章）" aria-label="暂停全部自动化">⏸</button>' +
+        '<span class="cxp-ai-lamp" title="AI 答题运行中" aria-label="AI 答题运行中"></span>' +
         '<button class="cxp-min" title="收起/展开" aria-label="收起或展开面板">—</button>' +
       '</div>' +
       '<div class="cxp-status-row">' +
@@ -412,7 +438,10 @@
         '<div class="cxp-review" id="cxp-review" style="display:none"></div>' +
         '<div class="cxp-log" role="log" aria-label="运行日志"></div>' +
         '<div class="cxp-foot">' +
-          '<button id="cxp-solve" class="cxp-hero" title="立即让当前页题目走 AI 作答">' + svgIcon(ICON.bolt) + '<span>立即答题</span></button>' +
+          '<button id="cxp-auto" class="cxp-hero" type="button" aria-pressed="true" title="关闭全部自动化（播放/答题/提交/切章）">' + svgIcon(ICON.bolt) + '<span>自动化 · 开</span></button>' +
+          '<button id="cxp-snap" class="cxp-foot-btn" type="button" title="导出页面结构快照：DOM 摘要 + 关键选择器命中 + 脱敏日志，排障/反馈用">' + svgIcon(ICON.snap) + '<span>排除故障</span></button>' +
+          '<button id="cxp-open" class="cxp-foot-btn" type="button" title="打开扩展设置页">' + svgIcon(ICON.gear) + '<span>设置</span></button>' +
+          '<button id="cxp-clear" class="cxp-foot-btn" type="button" title="清空悬浮窗与当前页面的运行日志（设置页日志看板保留）">' + svgIcon(ICON.trash) + '<span>清理日志</span></button>' +
         '</div>' +
       '</div>';
     const styleEl = document.createElement('style');
@@ -453,18 +482,12 @@
       root.classList.toggle('min');
     });
 
-    q('.cxp-pause').addEventListener('click', (e) => {
+    q('#cxp-auto').addEventListener('click', (e) => {
       e.stopPropagation();
       togglePause();
     });
 
     q('#cxp-open').addEventListener('click', openSettings);
-
-    q('#cxp-solve').addEventListener('click', () => {
-      /* 题目可能在任何一层 iframe，广播给所有 frame，由持有题目的那个执行 */
-      CXP.broadcast({ type: 'cmd', cmd: 'solve' });
-      CXP.log('已广播「立即答题」到所有 frame');
-    });
 
     q('#cxp-snap').addEventListener('click', () => {
       try {
@@ -474,6 +497,12 @@
       } catch (e) {
         CXP.log('导出页面快照失败：' + ((e && e.message) || e), 'error');
       }
+    });
+
+    q('#cxp-clear').addEventListener('click', (e) => {
+      e.stopPropagation();
+      P.clearLogs();
+      CXP.log('运行日志已清空');
     });
 
     /* 拖动 + 拉伸：统一走 rAF 节流，高频 mousemove 只记坐标，每帧最多落一次样式 */

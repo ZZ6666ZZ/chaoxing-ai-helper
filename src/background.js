@@ -5,7 +5,7 @@ const PRESETS = self.CX_PROVIDERS || {};
 const DEFAULT_CFG = self.CX_DEFAULTS;
 const FALLBACK_VERSION = '1.6.0';
 const ALLOWED_STATUS_KEYS = new Set(['video', 'exam']);
-const ALLOWED_CMDS = new Set(['next', 'scroll', 'mark', 'unmark', 'solve', 'submit', 'scan', 'pause', 'resume']);
+const ALLOWED_CMDS = new Set(['next', 'scroll', 'mark', 'unmark', 'solve', 'submit', 'scan', 'pause', 'resume', 'video_lease']);
 const MAX_QUESTIONS = 10;
 const MAX_QUESTION_LEN = 1200;
 const MAX_KIND_LEN = 40;
@@ -208,6 +208,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       (payload.type === 'status' && ALLOWED_STATUS_KEYS.has(payload.key)) ||
       (payload.type === 'log' && payload.line && typeof payload.line === 'object') ||
       (payload.type === 'cmd' && payload.cmd === 'next') ||
+      (payload.type === 'video_claim' && typeof payload.id === 'string') ||
       payload.type === 'confirm';
     if (!okType) {
       sendResponse({ ok: false });

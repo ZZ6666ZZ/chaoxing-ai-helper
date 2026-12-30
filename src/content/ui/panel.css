@@ -159,9 +159,7 @@ input:focus-visible {
 
 .cxp-spacer { flex: 1 1 auto; }
 
-/* 头栏圆形图标按钮（设置 / 导出快照 / 暂停 / 折叠） */
-.cxp-ico,
-.cxp-pause,
+/* 头栏圆形折叠按钮 */
 .cxp-min {
   display: inline-flex;
   align-items: center;
@@ -179,40 +177,12 @@ input:focus-visible {
   transition: background 0.15s ease, color 0.15s ease, transform 0.08s ease;
 }
 
-.cxp-ico svg {
-  display: block;
-  width: 12px;
-  height: 12px;
-  overflow: visible;
-}
-
-.cxp-ico:hover,
-.cxp-pause:hover,
 .cxp-min:hover {
   background: rgba(118, 118, 128, 0.20);
   color: #1d1d1f;
 }
 
-.cxp-ico:active,
-.cxp-pause:active,
 .cxp-min:active { transform: scale(0.94); }
-
-/* 暂停键：未暂停时是琥珀色提示，暂停后整颗变红 */
-.cxp-pause {
-  background: rgba(255, 149, 0, 0.13);
-  color: #b25e00;
-}
-
-.cxp-pause:hover {
-  background: rgba(255, 149, 0, 0.22);
-  color: #8a4700;
-}
-
-.cxp-pause.on {
-  background: #ff3b30;
-  color: #ffffff;
-  box-shadow: 0 2px 8px rgba(255, 59, 48, 0.30);
-}
 
 /* 暂停态：边框、状态点与头部底色一起转警示色 */
 :host(.cxp-paused) {
@@ -230,6 +200,53 @@ input:focus-visible {
 :host(.cxp-paused) .cxp-dot {
   background: #ff3b30;
   box-shadow: 0 0 0 3px rgba(255, 59, 48, 0.18);
+}
+
+/* AI 答题运行指示：头栏脉冲灯（折叠态也可见）+ 状态点转蓝 + 底栏主按钮扫光 */
+.cxp-ai-lamp {
+  display: none;
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #007aff;
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.20);
+  animation: cxp-pulse 1.2s ease-in-out infinite;
+}
+
+:host(.cxp-ai-running) .cxp-ai-lamp { display: block; }
+
+:host(.cxp-ai-running):not(.cxp-paused) .cxp-dot {
+  background: #007aff;
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.20);
+  animation: cxp-pulse 1.2s ease-in-out infinite;
+}
+
+.cxp-foot button.cxp-hero.cxp-ai-busy {
+  position: relative;
+  overflow: hidden;
+}
+
+.cxp-foot button.cxp-hero.cxp-ai-busy::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -30%;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent);
+  animation: cxp-sweep 1.3s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes cxp-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.78); }
+}
+
+@keyframes cxp-sweep {
+  from { left: -30%; }
+  to { left: 100%; }
 }
 
 /* -------------------------------------------------------------- 状态文本行 */
@@ -460,7 +477,7 @@ input:focus-visible {
   overflow: visible;
 }
 
-/* 整行蓝色主按钮（立即答题） */
+/* 整行自动化开关：开启蓝色，关闭红色警示 */
 .cxp-foot button.cxp-hero {
   grid-column: 1 / -1;
   height: 34px;
@@ -477,6 +494,21 @@ input:focus-visible {
   background: #007aff;
   color: #ffffff;
   filter: brightness(0.96);
+}
+
+.cxp-foot button.cxp-hero.off {
+  background: linear-gradient(#ff5a52, #e5342b);
+  box-shadow: 0 2px 8px rgba(255, 59, 48, 0.30);
+}
+
+.cxp-foot button.cxp-hero.off:hover {
+  background: #ff3b30;
+  filter: brightness(0.96);
+}
+
+/* 清理日志按钮占整行 */
+.cxp-foot button#cxp-clear {
+  grid-column: 1 / -1;
 }
 
 /* 扩展上下文失效横幅 */
@@ -545,8 +577,6 @@ input:focus-visible {
 :host(.min) .cxp-ver,
 :host(.min) .cxp-kind { display: none; }
 
-:host(.min) .cxp-ico,
-:host(.min) .cxp-pause,
 :host(.min) .cxp-min {
   width: 24px;
   height: 24px;

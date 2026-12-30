@@ -47,6 +47,12 @@
   ];
 
   const V = (CXP.video = {
+    /* 多视频页面：每帧唯一 id，由顶层裁定当前唯一可驱动的活跃视频 */
+    id: 'v' + Math.random().toString(36).slice(2, 10),
+    leaseOwner: '',
+    leaseAt: 0,
+    yieldUntil: 0,
+    pauseRetryAt: 0,
     el: null,
     strong: false,
     task: false,
@@ -58,7 +64,13 @@
     lastEndAt: 0,
     lastReport: 0,
     solved: 0,
-    missed: 0
+    missed: 0,
+    /* 卡播看门狗：记录上一次前进的进度与首次停滞时间 */
+    stallKey: '',
+    stallTime: 0,
+    stallAt: 0,
+    stallTried: 0,
+    stallLastAt: 0
   });
 
   /* ---------------- 元素发现 ---------------- */
@@ -167,8 +179,39 @@
     return (Number(v.duration) || 0) >= minSeconds;
   };
 
-  /** 是否允许驱动播放（播放/倍速）。非任务点视频只做静音，不抢焦点 */
+  /* 自身 iframe 链在顶层是否可见：隐藏的任务点容器不该抢播放 */
+  const isSelfVisible = () => {
+    let win = window;
+    for (let i = 0; i < 6 && win && win !== win.top; i++) {
+      let fe = null;
+      try { fe = win.frameElement; } catch (_) { return false; }
+      if (!fe || !CXP.isVisible(fe)) return false;
+      win = win.parent;
+    }
+    return true;
+  };
+
+  /* 顶层租约：只有当前活跃帧能驱动播放；租约超时（owner 停报 15s）后可重新竞争 */
+  const hasLease = () => {
+    if (!V.leaseOwner) return true;
+    if (V.leaseOwner === V.id) return true;
+    return Date.now() - V.leaseAt > 15000;
+  };
+
+  V.setLease = (owner) => {
+    if (owner === V.leaseOwner) return;
+    V.leaseOwner = owner || '';
+    V.leaseAt = Date.now();
+    if (owner && owner !== V.id && V.el && !V.el.paused) {
+      try { V.el.pause(); } catch (_) {}
+    }
+  };
+
+  /** 是否允许驱动播放（播放/倍速）。非任务点、隐藏帧、非活跃帧只做静音，不抢焦点 */
   const canDrive = () => {
+    if (!isSelfVisible()) return false;
+    if (!hasLease()) return false;
+    if (V.yieldUntil && Date.now() < V.yieldUntil) return false;
     if (CXP.cfg.video && CXP.cfg.video.onlyTaskPoint === false) return true;
     return V.task === true;
   };
@@ -433,6 +476,9 @@
     };
     CXP.status.video = payload;
     CXP.toTop({ type: 'status', key: 'video', value: payload });
+    if (!v.paused && (!V.yieldUntil || Date.now() >= V.yieldUntil)) {
+      CXP.toTop({ type: 'video_claim', op: 'playing', id: V.id });
+    }
   };
 
   /* 视频停在结尾时 tick 每 1.5s 都会进来，这里做节流而不是一次性锁死：
@@ -459,6 +505,72 @@
     }
   };
 
+  /* ---------------- 尾声卡播看门狗 ----------------
+     学习通偶尔让视频停在结尾前几秒：paused=false 但 currentTime 不再前进，
+     timeupdate / ended 都不触发，tick 的 onEnd 判定（距结尾 0.6s）也够不着，
+     于是既不播完也不切章。这里独立监测进度停滞，分级唤醒。 */
+  const STALL_MS = 8000;        // 进度 8 秒不动才判定停滞
+  const STALL_RETRY_MS = 6000;  // 两次恢复动作的最小间隔
+  const STALL_TAIL_SEC = 20;    // 只有距结尾 20 秒内才允许推进到结尾
+
+  const checkStall = (v, now) => {
+    const t = Number(v.currentTime) || 0;
+    const dur = Number(v.duration) || 0;
+    if (v.paused || v.ended || !dur) { V.stallAt = 0; V.stallTried = 0; return false; }
+
+    /* 换了片源就重新计时（章节切换时 <video> 元素常被复用） */
+    const key = String(v.currentSrc || v.src || '');
+    if (key !== V.stallKey) {
+      V.stallKey = key;
+      V.stallTime = t;
+      V.stallAt = now;
+      V.stallTried = 0;
+      return false;
+    }
+
+    /* 有前进就重置，正常播放绝不会被打扰 */
+    if (t > V.stallTime + 0.15) {
+      V.stallTime = t;
+      V.stallAt = now;
+      V.stallTried = 0;
+      return false;
+    }
+    if (now - (V.stallAt || now) < STALL_MS) return false;
+    if (!canNavigate(v) || !canDrive()) return false;
+    if (findQuizBox()) return false;
+    if (now - (V.stallLastAt || 0) < STALL_RETRY_MS) return false;
+
+    V.stallLastAt = now;
+    V.stallTried++;
+    const left = dur - t;
+
+    /* 第一次：轻推 + 唤醒播放，打破解码卡死；不越过长视频的中段 */
+    if (V.stallTried === 1 || left > STALL_TAIL_SEC) {
+      CXP.log('视频进度停滞（' + CXP.fmt(t) + '/' + CXP.fmt(dur) + '），尝试恢复播放', 'warn');
+      try {
+        const p = v.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (_) {}
+      try { v.currentTime = Math.max(0, Math.min(dur - 0.5, t + 0.4)); } catch (_) {}
+      V.stallAt = now;
+      return true;
+    }
+
+    /* 尾声卡播：推进到结尾触发 ended / onEnd，让切章链路继续 */
+    CXP.log('尾声卡播（' + CXP.fmt(t) + '/' + CXP.fmt(dur) + '），推进到结尾并请求切章', 'warn');
+    try { v.currentTime = Math.max(0, dur - 0.3); } catch (_) {}
+    V.stallTime = dur;
+    V.stallAt = 0;
+    V.stallTried = 0;
+    /* seek 后若播放器仍不派发 ended，兜底直接走一次完成判定（内部有 60s 节流） */
+    setTimeout(() => {
+      try {
+        if (v.duration > 0 && (v.ended || v.currentTime >= v.duration - 0.8)) onEnd(v);
+      } catch (_) {}
+    }, 1200);
+    return true;
+  };
+
   const bind = (v) => {
     if (v.__cxpBound) return;
     v.__cxpBound = true;
@@ -483,6 +595,17 @@
       setTimeout(() => {
         if (!v.paused || v.ended) return;
         if (findQuizBox()) return;
+        if (!canDrive()) return;
+        const now = Date.now();
+        /* 刚恢复就被外部暂停 → 多视频在抢焦点，让出 30 秒不再硬抢 */
+        if (V.pauseRetryAt && now - V.pauseRetryAt < 4000) {
+          V.pauseRetryAt = 0;
+          V.yieldUntil = now + 30000;
+          CXP.toTop({ type: 'video_claim', op: 'release', id: V.id });
+          return;
+        }
+        V.pauseRetryAt = now;
+        CXP.toTop({ type: 'video_claim', op: 'request', id: V.id });
         play(v);
       }, 900);
     });
@@ -524,6 +647,11 @@
         V.skipKey = '';
         V.skipNavLogged = false;
         V.sawPlaying = false;
+        V.stallKey = '';
+        V.stallTime = 0;
+        V.stallAt = 0;
+        V.stallTried = 0;
+        V.stallLastAt = 0;
         bind(v);
       } else {
         V.strong = found.strong;
@@ -538,10 +666,16 @@
         if (box) { await answerQuiz(box); return; }
       }
 
-      if (v.paused && !v.ended && CXP.cfg.video.autoPlay && canDrive()) { await play(v); return; }
+      if (v.paused && !v.ended && CXP.cfg.video.autoPlay && canDrive()) {
+        CXP.toTop({ type: 'video_claim', op: 'request', id: V.id });
+        await play(v);
+        return;
+      }
 
       report(v);
 
+      /* 进度冻住但没触发 ended 时，看门狗先唤醒/收尾，再走常规结束判定 */
+      checkStall(v, Date.now());
       if (v.duration > 0 && (v.ended || v.currentTime >= v.duration - 0.6)) onEnd(v);
     } finally {
       V.busy = false;
@@ -586,4 +720,7 @@
   V.isAuxFrame = isAuxFrame;
   V.canNavigate = canNavigate;
   V.pickByAnswer = pickByAnswer;
+  V.isSelfVisible = isSelfVisible;
+  V.hasLease = hasLease;
+  V.checkStall = checkStall;
 })();

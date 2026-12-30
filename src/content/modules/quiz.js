@@ -111,14 +111,50 @@
     }));
   };
 
-  /** 逐级降级：input → .answerBg → .answerList li → ul.Zy_ulTop li → 普通 ul > li */
+  /** 不依赖具体皮肤 class：找可见、最内层、带选项字母或「对/错」短文本的候选 */
+  const fromOptionLike = (li) => {
+    const nodes = CXP.qa('[role="radio"], [role="checkbox"], [class*="option"], [class*="Option"], [class*="choice"], [class*="Choice"]', li)
+      .filter((el) => !CXP.inPanel(el) && CXP.isVisible(el));
+    const cands = nodes.filter((el) => {
+      const t = CXP.text(el).trim();
+      if (!t || t.length > 100) return false;
+      return /^[A-Ha-h][、.．)）:：\s]/.test(t) || /^(对|错|正确|错误|是|否|√|×)$/.test(t);
+    });
+    const leaves = cands.filter((el) => !cands.some((other) => other !== el && el.contains && el.contains(other)));
+    if (leaves.length < 2) return [];
+    return leaves.map((el, i) => ({
+      input: el.querySelector('input[type=radio], input[type=checkbox]'),
+      el: el,
+      letter: letterOf(el, i),
+      text: CXP.text(el)
+    }));
+  };
+
+  /** 判断题兜底：页面中恰好成对出现「对 / 错」等短文本节点 */
+  const fromJudgePair = (li) => {
+    const nodes = CXP.qa('div, span, label, li, p', li).filter((el) =>
+      !CXP.inPanel(el) && CXP.isVisible(el) &&
+      /^(对|错|正确|错误|是|否|√|×)$/.test(CXP.text(el).trim()));
+    const leaves = nodes.filter((el) => !nodes.some((o) => o !== el && el.contains && el.contains(o)));
+    if (leaves.length < 2) return [];
+    return leaves.slice(0, 2).map((el, i) => ({
+      input: null,
+      el: el,
+      letter: 'AB'[i],
+      text: CXP.text(el)
+    }));
+  };
+
+  /** 逐级降级：input → .answerBg → .answerList li → ul.Zy_ulTop li → 普通 ul > li → 通用自定义 div */
   const readOptions = (li) => {
     const strategies = [
       () => fromInputs(li),
       () => fromBlocks(li, '.answerBg'),
       () => fromBlocks(li, '.answerList li'),
       () => fromBlocks(li, 'ul.Zy_ulTop > li'),
-      () => fromBlocks(li, 'ul > li')
+      () => fromBlocks(li, 'ul > li'),
+      () => fromOptionLike(li),
+      () => fromJudgePair(li)
     ];
     for (let i = 0; i < strategies.length; i++) {
       let r = [];
@@ -128,40 +164,63 @@
     return [];
   };
 
-  const CHOSEN_CLS = /(^|\s)(active|on|selected|checked|cur|current|check_answer|check_answer_dx)(\s|$)/i;
+  const CHOSEN_CLS = /(^|\s)(active|active_option|on|selected|checked|cur|current|check_answer|check_answer_dx|is-checked|is-selected|chosen)(\s|$)/i;
+  const CHOSEN_ATTR = /^(true|1)$/i;
+
+  const markOf = (el) => {
+    if (!el) return false;
+    if (CHOSEN_ATTR.test(String(CXP.attr(el, 'aria-checked') || '')) ||
+        CHOSEN_ATTR.test(String(CXP.attr(el, 'aria-pressed') || '')) ||
+        CHOSEN_ATTR.test(String(CXP.attr(el, 'aria-selected') || '')) ||
+        CHOSEN_ATTR.test(String(CXP.attr(el, 'data-checked') || '')) ||
+        CHOSEN_ATTR.test(String(CXP.attr(el, 'data-selected') || ''))) return true;
+    return CHOSEN_CLS.test(String(el.className || ''));
+  };
 
   const isChosen = (opt) => {
     if (opt.input && opt.input.checked) return true;
     const el = opt.el;
     if (!el) return false;
-    if (CXP.attr(el, 'aria-checked') === 'true' || CXP.attr(el, 'aria-selected') === 'true') return true;
-    const cls = String(el.className || '') + ' ' + String((el.parentElement && el.parentElement.className) || '');
-    if (CHOSEN_CLS.test(cls)) return true;
+    if (markOf(el)) return true;
+    if (el.parentElement && markOf(el.parentElement)) return true;
     // 学习通 mooc2 新皮肤把选中类 check_answer / check_answer_dx 加在子元素 .num_option 上
-    const inner = CXP.qa('.num_option, .num_option_dx, .choice, [class*="check_answer"], [aria-checked="true"], [aria-selected="true"]', el);
+    const inner = CXP.qa('[class*="check_answer"], [class*="check"], [class*="select"], [class*="active"], [aria-checked], [aria-pressed], [aria-selected], [data-checked], [data-selected]', el);
     for (let i = 0; i < inner.length; i++) {
-      const node = inner[i];
-      if (CXP.attr(node, 'aria-checked') === 'true' || CXP.attr(node, 'aria-selected') === 'true') return true;
-      if (CHOSEN_CLS.test(String(node.className || ''))) return true;
+      if (markOf(inner[i])) return true;
     }
     return false;
   };
 
-  const selectOption = (opt) => {
+  /* 学习通新皮肤用 onclick="addChoice(this);" 做切换选中，一次点击即可；
+     同一节点重复派发 click 会把刚选中的选项又取消，因此严格只点一次。 */
+  const firePointer = (el) => {
+    try { el.click(); } catch (_) {}
+  };
+
+  const selectOption = (opt, questionEl) => {
     if (isChosen(opt)) return true;
     const targets = [];
-    if (opt.el) targets.push(opt.el);
+    if (opt.el) {
+      targets.push(opt.el);
+      const inner = CXP.qa('label, [role="radio"], [role="checkbox"], [class*="option"], [class*="Option"], .num_option, .num_option_dx, .circle, span, i, em', opt.el);
+      for (let i = 0; i < inner.length && targets.length < 3; i++) {
+        if (inner[i] !== opt.el && CXP.isVisible(inner[i]) && targets.indexOf(inner[i]) < 0) targets.push(inner[i]);
+      }
+    }
     if (opt.input && opt.input !== opt.el) targets.push(opt.input);
+
     for (let i = 0; i < targets.length; i++) {
-      try { targets[i].click(); } catch (_) {}
+      firePointer(targets[i]);
       if (isChosen(opt)) return true;
+      /* 点击已生效但选中态类名无法识别时，整题已答即可视为成功，避免再点一下反选 */
+      if (questionEl && isAnswered(questionEl)) return true;
     }
     if (opt.input) {
       try {
         opt.input.checked = true;
         opt.input.dispatchEvent(new Event('input', { bubbles: true }));
         opt.input.dispatchEvent(new Event('change', { bubbles: true }));
-        return true;
+        return isChosen(opt) || !!(questionEl && isAnswered(questionEl));
       } catch (_) {}
     }
     return false;
@@ -516,10 +575,19 @@
 
     let ok = 0;
     for (let i = 0; i < picked.length; i++) {
-      if (selectOption(picked[i])) ok++;
+      if (selectOption(picked[i], p.li)) ok++;
     }
 
-    if (!ok) {
+    if (ok < picked.length) {
+      const now = Date.now();
+      if (now - (Q.diagAt || 0) > 8000) {
+        Q.diagAt = now;
+        const first = p.opts[0] && p.opts[0].el;
+        CXP.log('[诊断] 选项结构：' + p.opts.slice(0, 2).map((o) =>
+          o.el.tagName.toLowerCase() + '.' + String(o.el.className || '').replace(/\s+/g, '.').slice(0, 50) +
+          '「' + CXP.text(o.el).trim().slice(0, 18) + '」').join(' | ') +
+          (first ? ' · HTML:' + String(first.outerHTML || '').slice(0, 220) : ''), 'warn');
+      }
       CXP.log('[未写入] 选项点击没生效（自定义 div 结构），可手动点一次再重跑', 'warn');
       return false;
     }
@@ -983,6 +1051,7 @@
   Q.mapAnswer = mapAnswer;
   Q.readOptionsOf = (li) => readOptions(li);
   Q.isAnsweredOf = isAnswered;
+  Q.selectOptionOf = selectOption;
   Q.blanksOf = (li) => blankInputs(resolveRoot(li));
   Q.fillBlanksOf = fillBlanks;
   Q.findSubmitButton = findSubmitButton;
