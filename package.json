@@ -1,21 +1,22 @@
 {
   "name": "cx-helper",
   "version": "1.7.0",
-  "private": true,
-  "description": "xeit 出品的学习通网课助手：视频自动播放/倍速、AI 批量答题、考试复核守卫",
+  "description": "学习通网课助手（CX Helper 增强定制版）：视频自动播放/倍速、同章多视频顺序单播、AI 批量答题、考试复核守卫",
   "license": "MIT",
-  "author": "xeit",
-  "homepage": "https://github.com/hl243163-rgb/cx-helper",
+  "author": "ZZ6666ZZ",
+  "homepage": "https://github.com/ZZ6666ZZ/chaoxing-ai-helper",
   "repository": {
     "type": "git",
-    "url": "https://github.com/hl243163-rgb/cx-helper.git"
+    "url": "https://github.com/ZZ6666ZZ/chaoxing-ai-helper.git"
   },
   "keywords": [
     "chaoxing",
     "xuexitong",
     "browser-extension",
+    "chrome-extension",
     "manifest-v3",
-    "userscript",
+    "ai",
+    "deepseek",
     "automation"
   ],
   "engines": {
@@ -24,7 +25,7 @@
   "scripts": {
     "test": "node tools/validate.mjs && node tools/selftest.mjs",
     "css": "node tools/build-panel-css.mjs",
-    "build": "node tools/build-panel-css.mjs && node tools/build-userscript.mjs",
+    "build": "node tools/build-panel-css.mjs",
     "icons": "node tools/make_icons.mjs",
     "status": "node tools/browser-status.mjs",
     "watch": "node tools/browser-status.mjs --watch"

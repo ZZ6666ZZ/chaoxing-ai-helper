@@ -294,13 +294,9 @@
     return null;
   };
 
-  /* ---------------- 存储（扩展 / GM_* 油猴沙箱 / 本地降级） ---------------- */
+  /* ---------------- 存储（扩展 chrome.storage.local / localStorage 降级） ---------------- */
   const hasExtStorage = () => {
     try { return typeof chrome !== 'undefined' && !!(chrome.storage && chrome.storage.local); } catch (_) { return false; }
-  };
-
-  const hasGmStorage = () => {
-    try { return typeof GM_getValue === 'function' && typeof GM_setValue === 'function'; } catch (_) { return false; }
   };
 
   CXP.store = {
@@ -330,18 +326,6 @@
             return;
           }
         }
-        if (hasGmStorage()) {
-          resolve(Object.fromEntries(keys.map((key) => {
-            try {
-              const raw = GM_getValue(key, null);
-              if (raw == null) return [key, null];
-              return [key, typeof raw === 'string' ? JSON.parse(raw) : raw];
-            } catch (_) {
-              return [key, null];
-            }
-          })));
-          return;
-        }
         resolve(Object.fromEntries(keys.map((key) => {
           try { return [key, JSON.parse(localStorage.getItem(key) || 'null')]; }
           catch (_) { return [key, null]; }
@@ -370,15 +354,6 @@
             resolve(false);
             return;
           }
-        }
-        if (hasGmStorage()) {
-          try {
-            GM_setValue(key, JSON.stringify(value));
-            resolve(true);
-          } catch (_) {
-            resolve(false);
-          }
-          return;
         }
         try {
           localStorage.setItem(key, JSON.stringify(value));

@@ -44,9 +44,15 @@
 - **新增 `src/content/core/keepalive.js`**（world:MAIN，document_start，与 net-hook 并列加载）：伪装 `document.hidden` / `visibilityState` / `webkitHidden` / `webkitVisibilityState` 为可见、`hasFocus()` 恒真，并在 window 捕获阶段拦截 `visibilitychange` / `webkitvisibilitychange`，页面自己的「切后台就暂停」逻辑收不到事件。
 - **极低音量保活音频（仅顶层 frame）**：WebAudio 输出 ≈ -54 dBFS 的 880Hz 微正弦，让 Chrome 认为标签页在发声，避免隐藏标签页被节流 / 冻结；受自动播放策略约束，首次用户手势（pointer / key / click / scroll）后启动，之后每 5 秒自愈一次。状态写入 `<html data-cxp-keepalive="armed|audio|child|none">` 便于排障。
 
+**开源分发与署名调整（开源定制版）**
+
+- **移除油猴脚本版**：删除 `dist/cx-helper.user.js` 与 `tools/build-userscript.mjs`，移除 `util.js` 的 `GM_getValue / GM_setValue` 沙箱存储分支与对应单测；CI 与 `tools/release.mjs` 不再构建 / 上传油猴脚本，专注 Chrome / Edge MV3 浏览器扩展（Release 附件改为 `git archive` 打包的扩展 zip）。
+- **仓库与署名**：仓库迁至 `ZZ6666ZZ/chaoxing-ai-helper`（MIT），`manifest.json` / `package.json` / 设置页署名更新为 `ZZ6666ZZ`，`homepage` / 仓库链接指向新仓库；`LICENSE` 保留原作 `xeit` 版权并新增 `ZZ6666ZZ` 版权行，README 明确基于原作二次开发并补充完整免责声明。
+- **开源门面**：新增 `CONTRIBUTING.md`、`SECURITY.md`、GitHub Issue 模板（bug 反馈 + 私密安全报告引导）；`README.md` 安装说明改为 Releases 扩展 zip 下载优先。
+
 **测试**
 
-- 自检断言增至 **231 条**（新增 AI 指示灯、清理日志、多视频任务点排序 / 租约心跳 / 选项写入、卡播看门狗、后台保活、设置页每小时上限与秒单位换算等静态与运行时用例）；`tools/validate.mjs` 版本一致性校验通过；`dist/cx-helper.user.js` 重新构建同步。
+- 自检断言为 **230 条**（覆盖 AI 指示灯、清理日志、多视频任务点排序 / 租约心跳 / 选项写入、卡播看门狗、后台保活、设置页每小时上限与秒单位换算等静态与运行时用例；移除 1 条油猴 GM 沙箱用例）；`tools/validate.mjs` 0 error / 0 warn（含 panel-css 同步与版本一致性校验），CI 统一执行 `npm test`。
 
 ## 1.6.0 · 移除本地题库与外部题库，答题链路简化为 AI 单通道
 

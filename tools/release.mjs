@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 /**
- * release.mjs · 打标签 + 建 Release + 上传 userscript（全部走 API，不依赖 git 传输）
+ * release.mjs · 打标签 + 建 Release + 打包并上传扩展 zip（全部走 API，不依赖 git 传输）
  *
  * 用法：
  *   GITHUB_TOKEN=xxx node tools/release.mjs
- *   GITHUB_TOKEN=xxx node tools/release.mjs --tag v1.5.4   # 指定标签名（默认取 manifest 版本）
+ *   GITHUB_TOKEN=xxx node tools/release.mjs --tag v1.7.0   # 指定标签名（默认取 manifest 版本）
  *   GITHUB_TOKEN=xxx node tools/release.mjs --no-asset     # 只打标签和 Release
  *
- * 标签指向**远端 main 当前提交**，因此可以和 tools/push-api.mjs 配合使用。
+ * 标签指向**远端 origin 当前分支最新提交**；附件为 git archive 打出的 MV3 扩展 zip
+ * （含顶层目录 cx-helper-<tag>/，用户解压后在 chrome://extensions 直接加载该目录）。
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
 if (!TOKEN) {
@@ -47,7 +50,7 @@ if (tagArg >= 0) {
   TAG = next;
 }
 
-const ASSET = 'dist/cx-helper.user.js';
+const ASSET_NAME = `cx-helper-${TAG}-extension.zip`;
 
 const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
 const H = {
@@ -68,28 +71,27 @@ const call = async (url, method = 'GET', body, allow = []) => {
 };
 
 const releaseBody = () => {
-  if (!fs.existsSync('CHANGELOG.md')) return '见仓库 CHANGELOG.md';
+  const installNote = `\n\n---\n\n## 安装方式（Chrome / Edge MV3 扩展）\n\n1. 下载下方附件 \`${ASSET_NAME}\` 并完整解压（得到 \`cx-helper-${TAG}\` 文件夹，内含 \`manifest.json\`）。\n2. 打开 \`chrome://extensions\`（Edge 为 \`edge://extensions\`）→ 开启右上角「开发者模式」。\n3. 点击「加载已解压的扩展程序」→ 选中解压出的 \`cx-helper-${TAG}\` 文件夹。\n4. 打开学习通课程页，右下角出现 Helper 面板后，在设置页配置自己的 AI API Key。\n\n> 仅供个人学习与技术研究，请遵守学校与平台规则。完整说明见 README 与 LICENSE。`;
+  if (!fs.existsSync('CHANGELOG.md')) return '见仓库 CHANGELOG.md' + installNote;
   const src = fs.readFileSync('CHANGELOG.md', 'utf8').replace(/\r\n/g, '\n');
   const escaped = TAG.replace(/^v/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp('^' + escaped + '(?:\\s|$)');
   const section = src.split(/\n## /).slice(1).find((s) => re.test(s));
-  return section ? '## ' + section.trim() : '见仓库 CHANGELOG.md';
+  return (section ? '## ' + section.trim() : '见仓库 CHANGELOG.md') + installNote;
 };
 
-const verifyAssetFresh = () => {
-  if (!fs.existsSync(ASSET)) {
-    throw new Error(`缺少构建产物 ${ASSET}，请先运行 node tools/build-userscript.mjs`);
-  }
+const buildZip = (commitSha) => {
+  const out = path.join(os.tmpdir(), `cx-helper-${TAG}-${Date.now()}.zip`);
   try {
-    execFileSync(process.execPath, ['tools/build-userscript.mjs', '--check'], { stdio: 'pipe' });
-  } catch (_) {
-    throw new Error(`${ASSET} 已过期或与当前源码不同步，请先运行 node tools/build-userscript.mjs`);
+    execFileSync('git', ['archive', '--format=zip', `--prefix=cx-helper-${TAG}/`, `--output=${out}`, commitSha, 'manifest.json', 'src', 'icons'], { stdio: 'pipe' });
+  } catch (e) {
+    try { fs.unlinkSync(out); } catch (_) {}
+    throw new Error('git archive 打包扩展 zip 失败（请确认本地已拉取目标提交）: ' + e.message);
   }
+  return out;
 };
 
 const main = async () => {
-  if (!NO_ASSET) verifyAssetFresh();
-
   const ref = await call(`${API}/git/ref/heads/${encodeURIComponent(BRANCH)}`);
   const headSha = ref.data.object.sha;
   console.log(`仓库 ${OWNER}/${REPO} · ${BRANCH} = ${headSha.slice(0, 7)} · 标签 ${TAG}`);
@@ -105,7 +107,7 @@ const main = async () => {
   } else {
     const created = await call(`${API}/releases`, 'POST', {
       tag_name: TAG,
-      name: TAG + ' · 学习通网课助手（xeit 出品）',
+      name: TAG + ' · CX Helper 学习通网课助手',
       body: releaseBody(),
       draft: false,
       prerelease: false
@@ -119,27 +121,31 @@ const main = async () => {
     return;
   }
 
-  const name = ASSET.split('/').pop();
-  if ((release.assets || []).some((a) => a.name === name)) {
+  if ((release.assets || []).some((a) => a.name === ASSET_NAME)) {
     console.log('附件已存在，跳过上传');
     return;
   }
 
-  const uploadUrl = String(release.upload_url).split('{')[0];
-  const buf = fs.readFileSync(ASSET);
-  const res = await fetch(`${uploadUrl}?name=${encodeURIComponent(name)}`, {
-    method: 'POST',
-    headers: {
-      Authorization: 'Bearer ' + TOKEN,
-      Accept: 'application/vnd.github+json',
-      'Content-Type': 'application/javascript'
-    },
-    body: buf
-  });
-  const raw = await res.text();
-  if (!res.ok) throw new Error('附件上传失败: ' + raw.slice(0, 200));
-  const asset = JSON.parse(raw);
-  console.log('附件已上传:', asset.name, asset.size, 'B');
+  const zipPath = buildZip(headSha);
+  try {
+    const buf = fs.readFileSync(zipPath);
+    const uploadUrl = String(release.upload_url).split('{')[0];
+    const res = await fetch(`${uploadUrl}?name=${encodeURIComponent(ASSET_NAME)}`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + TOKEN,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/zip'
+      },
+      body: buf
+    });
+    const raw = await res.text();
+    if (!res.ok) throw new Error('附件上传失败: ' + raw.slice(0, 200));
+    const asset = JSON.parse(raw);
+    console.log('附件已上传:', asset.name, asset.size, 'B');
+  } finally {
+    try { fs.unlinkSync(zipPath); } catch (_) {}
+  }
   console.log('发布页:', release.html_url);
 };
 

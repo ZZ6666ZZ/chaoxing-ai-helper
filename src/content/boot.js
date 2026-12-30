@@ -191,8 +191,8 @@
   };
   CXP._confirmTopModal = confirmTopModal;
 
-  /* 仅在非扩展模式（Tampermonkey userscript）下启用严格校验的 postMessage 通道；
-     扩展模式全部走隔离世界 chrome.runtime 消息，彻底阻断宿主页面伪造指令。 */
+  /* 非扩展兼容环境兜底 postMessage 通道（严格校验 origin 与窗口关系）；
+     正常扩展模式全部走隔离世界 chrome.runtime 消息，彻底阻断宿主页面伪造指令。 */
   if (!CXP.hasExt) {
     window.addEventListener('message', (e) => {
       const d = e.data;

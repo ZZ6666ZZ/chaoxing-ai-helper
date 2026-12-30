@@ -1,0 +1,58 @@
+name: Bug / 平台改版适配反馈
+description: 反馈功能失效、学习通页面改版导致的识别异常或面板报错
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请确认：已在 `chrome://extensions` 重新加载扩展并刷新课程页，且**不粘贴真实 API Key、Cookie、账号密码**。
+  - type: dropdown
+    id: browser
+    attributes:
+      label: 浏览器与版本
+      options:
+        - Chrome
+        - Edge
+        - 其他 Chromium 浏览器（请在下方补充）
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 扩展版本
+      placeholder: 如 v1.7.0（面板标题或扩展管理页可见）
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: 出问题的模块
+      options:
+        - 视频播放 / 同章多视频顺序单播
+        - 视频弹窗题
+        - 章节测验 / 作业 AI 作答或提交
+        - 自动切下一节
+        - 阅读 / PPT 任务点
+        - 考试守卫与复核清单
+        - 面板 / 设置页 / 安装加载
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 现象与期望行为
+      description: 描述你看到的实际现象，以及你期望发生什么
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 面板日志与 [诊断] 输出（脱敏后粘贴）
+      description: 请删掉 API Key、个人姓名学号等敏感信息
+      render: text
+  - type: textarea
+    id: snapshot
+    attributes:
+      label: 页面快照说明
+      description: 可在下方说明是否有点「排除故障」导出的 cx-snapshot-*.json（建议自行检查后作为文件附件拖入，勿贴含隐私的原文）

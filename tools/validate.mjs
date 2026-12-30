@@ -216,19 +216,6 @@ try {
   if (!mVer || mVer[1] !== manifest.version) {
     errors.push(`util.js CXP.VERSION(${mVer ? mVer[1] : '缺失'}) 与 manifest(${manifest.version}) 不一致`);
   }
-  if (exists('dist/cx-helper.user.js')) {
-    const usHead = fs.readFileSync(path.join(ROOT, 'dist/cx-helper.user.js'), 'utf8').slice(0, 1400);
-    const uVer = usHead.match(/\/\/\s*@version\s+(\S+)/);
-    if (!uVer || uVer[1] !== manifest.version) {
-      errors.push(`dist/cx-helper.user.js @version(${uVer ? uVer[1] : '缺失'}) 与 manifest(${manifest.version}) 不一致，请运行 npm run build`);
-    }
-    if (/\/\/\s*@grant\s+none\b/.test(usHead)) {
-      errors.push('dist/cx-helper.user.js 不应使用 @grant none，应改用 GM_getValue / GM_setValue 沙箱存储');
-    }
-    if (!/\/\/\s*@grant\s+GM_getValue\b/.test(usHead) || !/\/\/\s*@grant\s+GM_setValue\b/.test(usHead)) {
-      errors.push('dist/cx-helper.user.js 缺少 @grant GM_getValue / GM_setValue 声明');
-    }
-  }
 } catch (e) {
   warns.push('版本一致性检查异常: ' + e.message);
 }

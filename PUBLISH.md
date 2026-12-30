@@ -1,96 +1,50 @@
-# 发布到 GitHub
+# 维护者发版指南
 
-仓库已经在本机准备好：分支 `main`、`origin` 已指向 `https://github.com/hl243163-rgb/cx-helper.git`。
-只差一步**账号认证**——这步由你本人完成，三种做法任选其一。
+本仓库地址：<https://github.com/ZZ6666ZZ/chaoxing-ai-helper>（分支 `main`，仅发布 Chrome / Edge MV3 浏览器扩展，不提供油猴脚本版）。普通使用者直接从 [Releases](https://github.com/ZZ6666ZZ/chaoxing-ai-helper/releases) 下载扩展 zip 即可。
 
-> 安全提示：切勿把 Personal Access Token（PAT）直接拼接到 `https://<user>:<token>@github.com/...` URL 或命令行位置参数中，否则会暴露在 shell 历史、进程表或 `.git/config` 中。请始终通过 Git Credential Manager、`gh auth login` 或 `GITHUB_TOKEN` 环境变量进行认证。
+> 安全提示：切勿把 Personal Access Token（PAT）拼进 `https://<user>:<token>@github.com/...` URL 或命令行位置参数（会留在 shell 历史、进程表或 `.git/config`）。请使用 Git Credential Manager、`gh auth login` 或环境变量 `GITHUB_TOKEN`。
 
-```bash
-cd cx-helper
-git log --oneline -1        # 确认当前 HEAD 提交（v1.5.4）
-git remote -v               # origin 已配置
-```
+## 一键发版（推荐）
 
----
-
-## 方式 A：网页建仓 + Git Credential Manager 推送（推荐，无需装额外工具）
-
-1. 打开 <https://github.com/new>
-2. Repository name 填 `cx-helper`，选 **Public**，**不要**勾 "Add a README / .gitignore / license"（本地已有）。
-3. 建完回到终端执行：
+确保本地 `main` 已推送到 `origin`（`release.mjs` 默认把标签指向**远端 `main` 当前提交**），然后执行：
 
 ```bash
-cd cx-helper
-git push -u origin main
+npm test
+GITHUB_TOKEN=xxx node tools/release.mjs            # 默认标签为 v + manifest.json 的 version
+# 或指定版本标签：
+GITHUB_TOKEN=xxx node tools/release.mjs --tag v1.7.0
 ```
 
-第一次推送会由 Git Credential Manager 弹出 GitHub 登录窗口（浏览器授权或安全凭证存储），token 不会进入命令行历史。
+脚本会自动完成：
 
-> 如果 `git push` 提示 `could not read Username`，说明本机未安装 Git Credential Manager，建议改用方式 B（`gh auth login`）或方式 C（`GITHUB_TOKEN` 环境变量配合 `tools/publish.sh`）。
+1. 在远端创建标签 `vX.Y.Z`（已存在则跳过）；
+2. 创建 GitHub Release，正文自动提取 `CHANGELOG.md` 中对应版本的小节，并附上扩展安装步骤；
+3. 用 `git archive` 从该提交打包 `manifest.json`、`src/`、`icons/` 为 `cx-helper-<tag>-extension.zip`（顶层目录为 `cx-helper-<tag>/`），上传到 Release 附件并清理本地临时 zip。
 
-## 方式 B：使用 GitHub CLI（后续发版更省事）
+## 手动发版流程
 
-```powershell
-winget install --id GitHub.cli -e
-gh auth login                      # 选 GitHub.com → HTTPS → 浏览器登录
-cd cx-helper
-gh repo create hl243163-rgb/cx-helper --public --source=. --remote=origin --push
-```
+1. 更新 `manifest.json` 与 `package.json` 的 `version`，在 `CHANGELOG.md` 顶部新增对应小节，同步 `README.md` 中的版本号与自检断言数。
+2. 跑自检（`validate` 内含 `panel-css.js` 同步与版本一致性校验）：
 
-之后每次发版（仅暂存明确修改的文件）：
+   ```bash
+   npm test
+   ```
 
-```bash
-git add manifest.json package.json src/ dist/cx-helper.user.js CHANGELOG.md README.md
-git commit -m "chore: release v1.5.4"
-git push
-gh release create v1.5.4 dist/cx-helper.user.js --title "v1.5.4" --notes-file CHANGELOG.md
-```
+3. 提交推送并打标签：
 
-## 方式 C：使用 `GITHUB_TOKEN` 环境变量一键脚本发布
+   ```bash
+   git push origin main
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
 
-先确保环境变量已注入（不要把 token 写成命令行位置参数）：
+4. 用 `GITHUB_TOKEN=xxx node tools/release.mjs --tag vX.Y.Z` 建 Release 并上传扩展 zip（脚本幂等，已存在的标签 / Release / 同名附件会自动跳过）。
 
-```bash
-cd cx-helper
-bash tools/publish.sh --check              # 先本地体检与 dist 同步校验
-GITHUB_TOKEN=xxx bash tools/publish.sh     # 通过临时 GIT_ASKPASS 与 stdin curl 配置安全发布
-```
+## 其他发版辅助
 
-如遇到代理/校园网导致 `git push` 断开连接，也可直接走 GitHub Git Data API 推送 HEAD：
+- `GITHUB_TOKEN=xxx node tools/push-api.mjs`：`git push` 网络不通时通过 Git Data API 推送本地 HEAD。
+- `GITHUB_TOKEN=xxx bash tools/publish.sh`：fork 后想发布到自己账号的一键脚本（自动替换仓库链接、建仓、推送、建 Release）。
 
-```bash
-GITHUB_TOKEN=xxx node tools/push-api.mjs --dry-run
-GITHUB_TOKEN=xxx node tools/push-api.mjs
-GITHUB_TOKEN=xxx node tools/release.mjs --tag v1.5.4
-```
+## CI 自动校验
 
----
-
-## 如果你的 GitHub 用户名不是 `hl243163-rgb`
-
-仓库会落到 `https://github.com/<你的用户名>/cx-helper`，可手动替换对应链接，或直接运行 `GITHUB_TOKEN=xxx bash tools/publish.sh` 自动检测并只暂存改动文件提交。
-
-涉及文件：`manifest.json`（`homepage_url`）、`package.json`（`repository` / `homepage`）、
-`README.md`（徽章与 License 链接）、`tools/build-userscript.mjs`（`@namespace` / `@homepageURL` / `@supportURL`）、`tools/publish.sh`（`DEFAULT_OWNER`）、`LICENSE`、`dist/cx-helper.user.js`。
-
----
-
-## 建仓后建议做的三件事
-
-1. **About 区**：Description 填
-   `xeit 出品 · 学习通刷课/答题/攒题库一体化浏览器扩展（MV3 + Tampermonkey）`，
-   Topics 填 `chaoxing` `xuexitong` `browser-extension` `manifest-v3` `userscript` `automation`。
-2. **Releases**：打 `v1.5.4` 标签，附件上传 `dist/cx-helper.user.js`（Tampermonkey 用户直接装）。
-3. **Actions**：首次 push 后仓库 Settings → Actions → General 选 "Allow all actions"，CI 会自动运行 `validate + selftest + dist 同步校验`。
-
----
-
-## 附：本地校验命令（发布前自检）
-
-```bash
-node tools/build-userscript.mjs
-node tools/build-userscript.mjs --check  # 校验 dist 与源码字节同步
-node tools/validate.mjs                  # manifest 与安全/引用文件 0 error
-node tools/selftest.mjs                  # 14/14 模块，213/213 断言
-node tools/browser-status.mjs            # 浏览器安装状态监控（只读）
-```
+`.github/workflows/ci.yml` 在每次 push 到 `main`、PR 或手动触发时执行 `npm test`（即 `validate.mjs` + `selftest.mjs`），不通过不会合入。

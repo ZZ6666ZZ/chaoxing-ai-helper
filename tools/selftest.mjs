@@ -1107,23 +1107,6 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
     CXP.health = prevHealth;
     store.delete('cx_leak_probe');
   }
-
-  /* 油猴沙箱 GM_getValue / GM_setValue 存储隔离 */
-  const gmMap = new Map();
-  const prevGmGet = sandbox.GM_getValue;
-  const prevGmSet = sandbox.GM_setValue;
-  store.delete('cx_gm_probe');
-  try {
-    sandbox.GM_getValue = (k, def) => (gmMap.has(k) ? gmMap.get(k) : def);
-    sandbox.GM_setValue = (k, v) => gmMap.set(k, v);
-    await CXP.store.set('cx_gm_probe', { v: 42 });
-    const gmRead = await CXP.store.get('cx_gm_probe');
-    check('userscript 模式优先走 GM_setValue/GM_getValue 且不写 localStorage',
-      gmRead && gmRead.v === 42 && !store.has('cx_gm_probe'), true);
-  } finally {
-    sandbox.GM_getValue = prevGmGet;
-    sandbox.GM_setValue = prevGmSet;
-  }
 }
 
 /* 字体反爬还原：参考表完整性 + CXP.text 同步替换 */

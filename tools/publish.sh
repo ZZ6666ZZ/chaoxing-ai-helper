@@ -10,14 +10,13 @@
 #   2) 用 token 查 GitHub 身份；用户名不是 hl243163-rgb 就把仓库链接批量改过去（仅暂存改到的文件）
 #   3) 仓库不存在就用 API 建一个 Public 仓库
 #   4) 用临时 GIT_ASKPASS 脚本推送（token 不进命令行参数、不进 .git/config、不进 remote URL）
-#   5) 打当前版本标签、建 Release、上传 dist/cx-helper.user.js
+#   5) 打当前版本标签、建 Release、打包上传扩展 zip
 #   6) 设置 About 描述与 Topics
 set -euo pipefail
 
-REPO="cx-helper"
-DEFAULT_OWNER="hl243163-rgb"
+REPO="chaoxing-ai-helper"
+DEFAULT_OWNER="ZZ6666ZZ"
 TAG="v$(node -p "require('./manifest.json').version" 2>/dev/null || echo 1.5.4)"
-ASSET="dist/cx-helper.user.js"
 API="https://api.github.com"
 
 say() { printf '%s\n' "$*"; }
@@ -44,11 +43,10 @@ say "分支      : $BRANCH"
 say "最新提交  : $(git log --oneline -1)"
 DIRTY="$(git status --porcelain | wc -l | tr -d ' ')"
 say "工作区    : $([ "$DIRTY" = "0" ] && echo 干净 || echo "$DIRTY 个未提交改动")"
-[ -f "$ASSET" ] && say "产物      : $ASSET ($(wc -c <"$ASSET" | tr -d ' ') 字节)" || say "产物      : 缺失（先跑 node tools/build-userscript.mjs）"
 say ""
 
 if [ "$CHECK" = "1" ]; then
-  node tools/build-userscript.mjs --check || die "userscript 产物未同步"
+  node tools/validate.mjs || die "manifest / 配置校验未通过"
   say "体检完成（--check 不联网、不推送）"
   exit 0
 fi
@@ -102,8 +100,8 @@ if [ "$ME" != "$DEFAULT_OWNER" ]; then
   done < <(grep -rl "github.com/$DEFAULT_OWNER" --include='*.json' --include='*.md' --include='*.mjs' --include='*.sh' . 2>/dev/null | grep -v '/\.git/' || true)
 
   if [ "${#MODIFIED[@]}" -gt 0 ]; then
-    node tools/build-userscript.mjs
-    MODIFIED+=("$ASSET")
+    node tools/build-panel-css.mjs
+    MODIFIED+=("src/content/ui/panel-css.js")
     git add -- "${MODIFIED[@]}"
     git commit -q -m "chore: 仓库链接指向 $ME" && say "  已提交链接修改"
   else
@@ -117,7 +115,7 @@ say "== 仓库 =="
 code="$(api_status "$API/repos/$OWNER/$REPO")"
 if [ "$code" = "404" ]; then
   say "不存在，创建 Public 仓库 $OWNER/$REPO …"
-  RESP="$(api -X POST "$API/user/repos" -d "{\"name\":\"$REPO\",\"private\":false,\"description\":\"xeit 出品 · 学习通刷课/答题/攒题库一体化浏览器扩展（MV3 + Tampermonkey）\",\"has_issues\":true,\"has_wiki\":false}")"
+  RESP="$(api -X POST "$API/user/repos" -d "{\"name\":\"$REPO\",\"private\":false,\"description\":\"学习通网课助手（CX Helper 开源定制版）：多视频顺序单播、AI 批量答题、考试复核守卫（MV3 浏览器扩展）\",\"has_issues\":true,\"has_wiki\":false}")"
   NEWID="$(printf '%s' "$RESP" | json full_name)"
   [ -n "$NEWID" ] || die "创建失败：$(printf '%s' "$RESP" | head -c 300)"
   say "已创建：https://github.com/$NEWID"
@@ -162,10 +160,10 @@ say ""
 # ---------- 7. About / Topics ----------
 say "== 仓库信息 =="
 api -X PATCH "$API/repos/$OWNER/$REPO" \
-  -d '{"description":"xeit 出品 · 学习通刷课/答题/攒题库一体化浏览器扩展（MV3 + Tampermonkey）","homepage":"https://github.com/'"$OWNER"'/'"$REPO"'"}' >/dev/null \
+  -d '{"description":"学习通网课助手（CX Helper 开源定制版）：多视频顺序单播、AI 批量答题、考试复核守卫（MV3 浏览器扩展）","homepage":"https://github.com/'"$OWNER"'/'"$REPO"'"}' >/dev/null \
   && say "描述已更新"
 api -X PUT "$API/repos/$OWNER/$REPO/topics" \
-  -d '{"names":["chaoxing","xuexitong","browser-extension","manifest-v3","userscript","automation","study-tools"]}' >/dev/null \
+  -d '{"names":["chaoxing","xuexitong","browser-extension","chrome-extension","manifest-v3","automation","ai","deepseek"]}' >/dev/null \
   && say "Topics 已设置"
 say ""
 

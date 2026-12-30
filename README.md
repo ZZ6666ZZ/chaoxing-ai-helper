@@ -1,16 +1,17 @@
-# CX Helper · 学习通网课助手
+# CX Helper · 学习通网课助手（开源定制版）
 
-> **个性化定制版**（基于 [xeit](https://github.com/hl243163-rgb) 原作）· 原生自研 Chrome / Edge MV3 扩展 + Tampermonkey 单文件脚本
-> 零依赖、无第三方 CDN、无远程脚本、无遥测，全部逻辑手写。
+> **开源增强定制版**（基于 [xeit 原作](https://github.com/hl243163-rgb/cx-helper) 二次开发）· 原生 Chrome / Edge MV3 浏览器扩展
+> 零运行时依赖、无第三方 CDN、无远程脚本、无遥测，全部逻辑手写；AI 作答需自备 OpenAI 兼容接口的 API Key（如 DeepSeek）。
 
+[![Release](https://img.shields.io/github/v/release/ZZ6666ZZ/chaoxing-ai-helper?color=46d17f)](https://github.com/ZZ6666ZZ/chaoxing-ai-helper/releases/latest)
 [![Version](https://img.shields.io/badge/version-1.7.0-46d17f)](CHANGELOG.md)
-[![Selftest](https://img.shields.io/badge/selftest-231%2F231-46d17f)](tools/selftest.mjs)
+[![Selftest](https://img.shields.io/badge/selftest-230%2F230-46d17f)](tools/selftest.mjs)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Manifest V3](https://img.shields.io/badge/manifest-v3-4f9dff)](https://developer.chrome.com/docs/extensions/mv3/)
-[![Deps](https://img.shields.io/badge/dependencies-0-lightgrey)](package.json)
-[![ci](https://github.com/ZZ6666ZZ/cx-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/ZZ6666ZZ/cx-helper/actions/workflows/ci.yml)
+[![Deps](https://img.shields.io/badge/runtime_dependencies-0-lightgrey)](package.json)
+[![ci](https://github.com/ZZ6666ZZ/chaoxing-ai-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/ZZ6666ZZ/chaoxing-ai-helper/actions/workflows/ci.yml)
 
-**快速开始**：扩展 → 按「[安装](#安装)」加载本目录；脚本 → 取 [dist/cx-helper.user.js](dist/cx-helper.user.js) 拖进 Tampermonkey（或 `node tools/build-userscript.mjs` 自行构建）。
+**快速开始**：到 [Releases](https://github.com/ZZ6666ZZ/chaoxing-ai-helper/releases/latest) 下载扩展 zip，按「[安装](#安装)」解压加载到 Chrome / Edge；随后在设置页填入自己的 AI API Key 即可使用完整刷课与答题功能。
 
 一个把「刷课、答题」做成闭环的学习通（超星 / 泛雅）网页助手：
 
@@ -33,7 +34,8 @@
 - [安装状态监控](#安装状态监控)
 - [版本记录](#版本记录)
 - [开发](#开发)
-- [License](#license)
+- [贡献与安全](#贡献与安全)
+- [License 与免责声明](#license-与免责声明)
 
 ## 功能一览
 
@@ -49,31 +51,31 @@
 | 面板 | 浅色毛玻璃浮窗（Apple HIG）：磨砂头部（品牌图标 / Helper / 版本 / 页面类型 / AI 运行指示灯 / 折叠按钮）、状态行（AI 请求在途时显示「⚡ AI 答题中 x/y」）、深色控制台日志（过滤例行噪声，警告与错误始终保留）、底栏整行「自动化 · 开/关」总开关 +「排除故障」「设置」「清理日志」；关闭总开关后暂停正在播放的视频且不会再自动续播（手动播放仍可用）；折叠成胶囊；`Alt+X` 显隐；**Shadow DOM 隔离** |
 | **页面快照** | 面板底栏「排除故障」/ 设置页日志看板「页面快照」：DOM 骨架摘要 + 关键选择器命中数 + 各 frame 概况 + 模块运行状态 + 脱敏配置与日志，导出 `cx-snapshot-*.json` 便于学习通改版后排障 |
 
-跨 iframe：学习通把播放器、章节内容、测验分装在多层 iframe。扩展 `all_frames: true` 注入，扩展模式下子 frame 与顶层通过隔离世界 `chrome.runtime` / `chrome.tabs` 经由后台中继通信（油猴模式下使用严格校验 origin 与窗口关系的 `postMessage`）。
+跨 iframe：学习通把播放器、章节内容、测验分装在多层 iframe。扩展 `all_frames: true` 注入，子 frame 与顶层通过隔离世界 `chrome.runtime` / `chrome.tabs` 经由后台中继通信（带 `sender.id` 与 origin 白名单校验，阻断宿主页面伪造指令）。
 
 ---
 
 ## 安装
 
-### 方式 A：加载扩展（推荐）
+> 本项目仅提供 **Chrome / Edge MV3 扩展版**（AI 请求由扩展后台 service worker 代发，绕开页面 CSP，API Key 只存本机 `chrome.storage.local`），不提供油猴脚本版。
 
-1. `chrome://extensions`（Edge 为 `edge://extensions`）→ 右上角开「开发者模式」。
-2. 「加载已解压的扩展程序」→ 选本目录 `cx-helper`（最小分发包只需保留 `manifest.json`、`src/`、`icons/`；`tools/`、`docs/`、`dist/` 仅供开发与文档）。
-3. 进课程页面，右下角出现 `CX Helper` 面板即成功。
+### 方式 A：下载 Release 扩展包加载（推荐，无需 Node 环境）
 
-### 方式 B：Tampermonkey
+1. 打开 [Releases 最新页](https://github.com/ZZ6666ZZ/chaoxing-ai-helper/releases/latest)，下载 `cx-helper-v1.7.0-extension.zip`。
+2. 把 zip **完整解压**到一个不会被移动或删除的位置，得到 `cx-helper-v1.7.0` 文件夹（里面直接包含 `manifest.json`、`src/`、`icons/`）。
+3. 打开 `chrome://extensions`（Edge 为 `edge://extensions`）→ 右上角开「开发者模式」。
+4. 点「加载已解压的扩展程序」→ 选中 `cx-helper-v1.7.0` 文件夹。
+5. 打开学习通课程页面，右下角出现 `Helper` 面板即成功；接着按「[AI 答题通道](#ai-答题通道)」配置你的 API Key 即可。
 
-```bash
-node tools/build-userscript.mjs      # 生成 dist/cx-helper.user.js
-```
-
-拖进 Tampermonkey 保存即可。脚本版使用油猴沙箱 `GM_getValue / GM_setValue` 存储（与宿主页面 `localStorage` 隔离）；AI 请求需要扩展的 service worker 代理（绕页面 CSP），脚本版会自动跳过 AI 通道。
-
-需要 crx 自己打一个即可（产物落在上级目录）：
+### 方式 B：克隆源码自行安装（适合开发者与跟进最新修复）
 
 ```bash
-chrome --pack-extension="<abs path>/cx-helper"
+git clone https://github.com/ZZ6666ZZ/chaoxing-ai-helper.git
+cd chaoxing-ai-helper
+npm test        # 可选：跑一遍校验与自测（纯 Node 内置模块，无需 npm install）
 ```
+
+在 `chrome://extensions`「加载已解压的扩展程序」选中 `chaoxing-ai-helper` 仓库根目录（含 `manifest.json`）。更新代码后记得在扩展页点 **↻ 重新加载** 并刷新课程页。
 
 ---
 
@@ -112,10 +114,10 @@ chrome --pack-extension="<abs path>/cx-helper"
 ## 目录结构
 
 ```
-cx-helper/
+chaoxing-ai-helper/
+├── LICENSE / CONTRIBUTING.md / SECURITY.md   开源许可、贡献指南与安全政策
 ├── manifest.json                  MV3 清单（v1.7.0）
 ├── icons/
-├── dist/cx-helper.user.js         Tampermonkey 单文件
 ├── src/
 │   ├── background.js              AI 批量代答、隔离世界跨帧中继、日志中枢
 │   ├── shared/defaults.js         默认配置 + 六家服务商预设
@@ -135,14 +137,13 @@ cx-helper/
 │   │   └── ui/panel.js|css        悬浮面板（Shadow DOM，含复核清单、八向缩放、AI 运行指示灯、自动化开关、排除故障、设置、清理日志）
 │   └── popup/                     设置页（popup + options 同页；含切换间隔 / 每小时切章上限等全部配置）
 └── tools/
-    ├── build-userscript.mjs       构建 / 校验 dist/cx-helper.user.js
     ├── make_icons.mjs
     ├── build-panel-css.mjs        由 panel.css 生成 panel-css.js（Shadow DOM 样式字符串）
-    ├── selftest.mjs               DOM 垫片自检 + 231 条断言
-    ├── validate.mjs               manifest 与引用文件安全校验
+    ├── selftest.mjs               DOM 垫片自检 + 230 条断言
+    ├── validate.mjs               manifest、面板样式同步与引用文件安全校验
     ├── browser-status.mjs         浏览器扩展安装状态监控（只读）
     ├── push-api.mjs               GitHub API 推送兜底工具
-    ├── release.mjs / publish.sh   打包与发布脚本
+    ├── release.mjs / publish.sh   Release 打包（git archive 扩展 zip）与发布脚本
     ├── preview-popup.html         设置页 400px 预览
     └── preview-panel.html         面板预览（含考试复核）
 ```
@@ -157,7 +158,7 @@ node tools/validate.mjs && node tools/selftest.mjs
 
 ```
 manifest 校验通过：0 error / 0 warn
-模块加载：14/14    断言通过：231/231
+模块加载：14/14    断言通过：230/230
 ```
 
 `selftest.mjs` 先把 `boot.js` 的异步初始化 flush 掉再跑断言（否则 `loadCfg()` 会覆盖测试数据），选项映射、考试判定、AI 求解链路都是真跑逻辑，不是 mock。
@@ -256,7 +257,7 @@ node tools/browser-status.mjs --json   # 机器可读
 
 ```
 浏览器 : Microsoft Edge / Default
-名称   : CX Helper · 学习通网课助手（xeit 出品）  v1.7.0
+名称   : CX Helper · 学习通网课助手  v1.7.0
 状态   : ✓ 已启用
 ID     : clmnmdkhjdacieefnmcfdjhbgpaneaeo  （与本仓库路径一致）
 后台   : service worker 已启动过
@@ -280,7 +281,7 @@ ID     : clmnmdkhjdacieefnmcfdjhbgpaneaeo  （与本仓库路径一致）
 
 完整变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
-- `1.7.0` 悬浮窗交互重构（底栏「自动化」总开关接管暂停键，排除故障 / 设置移入底栏，新增清理运行日志，右上角仅留折叠键）、AI 运行指示灯、**同章多视频按任务点顺序单播**（只驱动第一个未完成视频 + 租约 1.2 秒心跳 + 播完自动接下一个）、自定义 div 选项写入修复、尾声卡播看门狗、**视频后台保活**（切后台 / 最小化继续播放）、已批阅结果页跳过自动作答、切章改读目录未完成任务点计数（被平台弹窗拦下时等待不重试）、文档 / PPT 任务点完成后停止翻页、设置页新增「每小时最多切换（次）」且间隔项改按秒填写、关闭自动化后不再自动续播；自检 **231 条断言**。
+- `1.7.0` **开源定制版发布**（仓库 `ZZ6666ZZ/chaoxing-ai-helper`，MIT，Releases 提供扩展 zip 安装包；**移除油猴脚本版，专注 MV3 扩展**）、悬浮窗交互重构（底栏「自动化」总开关接管暂停键，排除故障 / 设置移入底栏，新增清理运行日志，右上角仅留折叠键）、AI 运行指示灯、**同章多视频按任务点顺序单播**（只驱动第一个未完成视频 + 租约 1.2 秒心跳 + 播完自动接下一个）、自定义 div 选项写入修复、尾声卡播看门狗、**视频后台保活**（切后台 / 最小化继续播放）、已批阅结果页跳过自动作答、切章改读目录未完成任务点计数（被平台弹窗拦下时等待不重试）、文档 / PPT 任务点完成后停止翻页、设置页新增「每小时最多切换（次）」且间隔项改按秒填写、关闭自动化后不再自动续播；自检 **230 条断言**。
 - `1.6.0` **移除本地题库与外部题库**，答题链路简化为 AI 单通道：删除 `core/bank.js` 与 `modules/collector.js`，删除后台 `queryTiku` 与设置页题库相关区块；新增主世界提交响应观察器（net-hook.js，world:MAIN）、面板 Shadow DOM 隔离（panel-css.js 由 panel.css 生成）、浮窗按 Unipus 工作台风格改版（Apple HIG 毛玻璃）、页面结构快照导出（snapshot.js）；自检 194 条断言。
 - `1.5.5` 提交确认链路修复、学习通内联字体反爬明文还原、设置页运行日志看板、AI 兜底「拉取模型」下拉、悬浮窗八向缩放与拖拽性能优化、悬浮窗一键暂停键；修复 TDZ 崩溃与服务商 400 自动降级重试。
 - `1.5.4` 防御性安全加固、权限收窄、稳定性与构建工具链修复（密钥独立存储 `cx_secrets`、油猴 `GM_getValue/GM_setValue` 沙箱、隔离世界跨帧通信与白名单、发布脚本与 CI 同步校验）。
@@ -292,10 +293,10 @@ ID     : clmnmdkhjdacieefnmcfdjhbgpaneaeo  （与本仓库路径一致）
 ## 开发
 
 ```bash
-node tools/selftest.mjs            # 逻辑自检（DOM 垫片 + 231 条断言）
-node tools/validate.mjs            # manifest 与安全/引用文件校验
-node tools/build-userscript.mjs    # 生成 dist/cx-helper.user.js
-node tools/build-userscript.mjs --check  # 校验 dist 与源码同步
+npm test                          # validate + selftest（CI 同款全量校验）
+node tools/selftest.mjs            # 逻辑自检（DOM 垫片 + 230 条断言）
+node tools/validate.mjs            # manifest、panel-css 同步与安全/引用文件校验
+node tools/build-panel-css.mjs     # 改了 panel.css 后重新生成 panel-css.js（或 npm run css）
 node tools/make_icons.mjs          # 生成 icons/*.png（纯标准库）
 node tools/browser-status.mjs      # 浏览器安装状态监控（绝不输出密钥原文）
 node tools/push-api.mjs            # git 传输不通时用 API 推送（GITHUB_TOKEN=xxx）
@@ -312,10 +313,19 @@ GITHUB_TOKEN=xxx node tools/push-api.mjs             # 实际推送
 
 改选择器只动四处：`video.js` 的 `STRONG_VIDEO_SELECTORS / PLAY_SELECTORS / QUIZ_SELECTORS`、`quiz.js` 的 `Q_SELECTORS / SUBMIT_SELECTORS`、`nav.js` 的 `NEXT_SELECTORS`、`reader.js` 的翻页 / 滚动识别规则。
 
-CI（`.github/workflows/ci.yml`）在每次 push 跑 `validate` + `selftest` + `dist/` 同步校验，断言不全绿不会过。
+CI（`.github/workflows/ci.yml`）在每次 push / PR 跑 `npm test`（含 `validate` + `selftest` + 面板样式同步校验），断言不全绿不会过。
 
-## License
+## 贡献与安全
 
-MIT © 2026 [xeit](https://github.com/hl243163-rgb)
+- 提 Bug / 改版适配 / 功能建议：请先读 [CONTRIBUTING.md](CONTRIBUTING.md)，在 [Issues](https://github.com/ZZ6666ZZ/chaoxing-ai-helper/issues) 提交，并尽量附上「排除故障」导出的 `cx-snapshot-*.json`（注意先把 `cx_cfg` 里自己的 API Key 等敏感值删掉再公开，快照本身已做脱敏）。
+- 安全问题 / 隐私泄露风险：请勿直接发公开 Issue，按 [SECURITY.md](SECURITY.md) 说明私下报告。
+- API Key 安全：你的 Key 只保存在本机浏览器 `chrome.storage.local`（独立键 `cx_secrets`），项目无任何遥测或第三方中转服务器；请勿在 Issue / PR / 截图中泄露真实 Key。
 
-本项目是一个浏览器端自动化工具，用于个人学习与技术研究；请自行判断在所在学校与平台规则下的使用范围。
+## License 与免责声明
+
+MIT © 2026 [xeit](https://github.com/hl243163-rgb)（原作）、[ZZ6666ZZ](https://github.com/ZZ6666ZZ)（二次开发与维护）。原作与修改部分均按 MIT 许可证开源，分发时请保留 `LICENSE` 中的版权与许可声明。
+
+1. 本项目为独立的浏览器端自动化工具，**与超星、学习通及其关联公司无任何官方关系**（未获其授权、背书或赞助）。
+2. 本项目仅供**个人学习、网页自动化与前端技术研究**交流使用。自动刷课、AI 答题等功能可能违反所在学校或平台的教学管理与用户协议，**使用前请自行评估并遵守相关规定，因使用本项目产生的学习进度异常、成绩处理或账号限制等后果由使用者自行承担**。
+3. AI 答题调用第三方大模型服务（DeepSeek / OpenAI 等），需使用者自行注册并承担相应的 Token 费用，答题正确率不作保证。
+4. 请尊重任课教师的教学成果与考试纪律，**严禁将本项目用于商业代刷、代考、售卖账号或任何营利性违规用途**。

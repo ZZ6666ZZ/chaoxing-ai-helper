@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   verify:
-    name: validate + selftest + build
+    name: validate + selftest
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,24 +20,5 @@ jobs:
         with:
           node-version: '20'
 
-      - name: 校验 manifest 与引用文件
-        run: node tools/validate.mjs
-
-      - name: 逻辑自检
-        run: node tools/selftest.mjs
-
-      - name: 校验 userscript 产物与源码同步
-        run: node tools/build-userscript.mjs --check
-
-      - name: 构建 userscript
-        run: node tools/build-userscript.mjs
-
-      - name: 再次确认 dist 干净同步
-        run: git diff --exit-code dist/cx-helper.user.js
-
-      - name: 上传 userscript 产物
-        uses: actions/upload-artifact@v4
-        with:
-          name: cx-helper-userscript
-          path: dist/cx-helper.user.js
-          if-no-files-found: error
+      - name: 运行全部校验（manifest 引用 / 面板样式同步 / 版本一致 / 逻辑自检）
+        run: npm test

@@ -298,7 +298,7 @@
   const openSettings = () => {
     CXP.log('正在打开设置页…');
     if (!CXP.hasExt) {
-      CXP.log('当前为 userscript 模式，设置页仅在浏览器扩展模式下可用', 'warn');
+      CXP.log('当前不在扩展环境中，设置页仅在浏览器扩展模式下可用', 'warn');
       return;
     }
 
@@ -657,7 +657,7 @@
       }
     });
 
-    /* 非扩展模式（userscript）才通过严格校验的 postMessage 接收子 frame 日志/状态；
+    /* 非扩展兼容环境才通过严格校验的 postMessage 接收子 frame 日志/状态；
        扩展模式通过 boot.js 的 cx_top_relay 隔离世界消息接收。 */
     if (!CXP.hasExt) {
       window.addEventListener('message', (e) => {
