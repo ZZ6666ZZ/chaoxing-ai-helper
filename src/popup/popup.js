@@ -108,6 +108,14 @@
   let saveTimer = null;
   let pendingSave = false;
 
+  /* 配置里存毫秒，设置页按秒显示与填写（如 15000ms ↔ 15 秒） */
+  const SEC_FIELDS = {
+    'nav.delayMs': { min: 3, fallback: 6 },
+    'nav.retryDelayMs': { min: 2, fallback: 5 }
+  };
+  const msToSec = (ms) => Math.round((Number(ms) || 0) / 100) / 10;
+  const secToMs = (sec, spec) => Math.round(Math.max(spec.min, Number(sec) || spec.fallback) * 1000);
+
   const flushSave = async () => {
     if (saveTimer) {
       clearTimeout(saveTimer);
@@ -226,6 +234,7 @@
       if (el === active && isTextLike(el)) return;
       const val = getPath(cfg, path);
       if (el.type === 'checkbox') el.checked = !!val;
+      else if (SEC_FIELDS[path]) el.value = val == null || val === '' ? '' : msToSec(val);
       else el.value = val == null ? '' : val;
     });
     refreshSpeed();
@@ -245,6 +254,7 @@
       el.addEventListener(ev, async () => {
         let v = el.type === 'checkbox' ? el.checked : el.value;
         if (el.type === 'number' || el.type === 'range') v = Number(v);
+        if (SEC_FIELDS[path]) v = secToMs(v, SEC_FIELDS[path]);
         if (path === 'fuzzyThreshold') v = Math.min(1, Math.max(0.5, Number(v) || 0.82));
         if (path === 'ai.batchSize') v = Math.min(10, Math.max(1, Number(v) || 6));
         if (path === 'nav.maxPerHour') v = Math.min(200, Math.max(5, Math.round(Number(v) || 60)));

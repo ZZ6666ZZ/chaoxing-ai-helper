@@ -1188,6 +1188,11 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
     popupHtml.includes('id="nav.maxPerHour"') &&
     popupJs.includes("'nav.maxPerHour'") &&
     popupJs.includes("path === 'nav.maxPerHour'"), true);
+
+  check('设置页间隔字段按秒显示与填写（毫秒 ↔ 秒换算）',
+    popupHtml.includes('切换最小间隔（秒）') && popupHtml.includes('重试间隔（秒）') &&
+    !popupHtml.includes('切换最小间隔（ms）') && !popupHtml.includes('重试间隔（ms）') &&
+    popupJs.includes('SEC_FIELDS') && popupJs.includes('msToSec') && popupJs.includes('secToMs'), true);
 }
 
 /* ---------------- 悬浮面板尺寸 ---------------- */
