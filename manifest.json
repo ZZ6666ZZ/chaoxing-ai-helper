@@ -55,7 +55,7 @@
     },
     {
       "matches": ["*://*.chaoxing.com/*", "*://*.fanya.chaoxing.com/*"],
-      "js": ["src/content/core/net-hook.js"],
+      "js": ["src/content/core/keepalive.js", "src/content/core/net-hook.js"],
       "all_frames": true,
       "run_at": "document_start",
       "world": "MAIN"

@@ -1360,6 +1360,99 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
   }
 }
 
+/* ---------------- 后台保活（keepalive）---------------- */
+{
+  const kaPath = path.join(ROOT, 'src/content/core/keepalive.js');
+  const kaSrc = fs.existsSync(kaPath) ? fs.readFileSync(kaPath, 'utf8') : '';
+  const mainHook = (manifest.content_scripts || []).find((c) => c.world === 'MAIN');
+
+  check('manifest 用 world:MAIN 在 document_start 同时注入 keepalive.js',
+    !!mainHook && mainHook.run_at === 'document_start' && mainHook.all_frames === true &&
+    (mainHook.js || []).some((f) => /keepalive\.js$/.test(f)), true);
+
+  check('keepalive 静态包含可见性伪装、事件拦截与低音量音频保活',
+    kaSrc.includes('visibilityState') && kaSrc.includes('visibilitychange') &&
+    kaSrc.includes('stopImmediatePropagation') && kaSrc.includes('AudioContext') &&
+    kaSrc.includes('data-cxp-keepalive'), true);
+
+  /* 运行时：最小假 window 跑 keepalive，验证 getter / 事件拦截 / 手势后音频启动 */
+  const listeners = [];
+  const attrs = {};
+  const fakeDoc = {
+    documentElement: { setAttribute: (k, v) => { attrs[k] = v; } },
+    readyState: 'complete',
+    hasFocus: () => false
+  };
+  let audioResumed = 0;
+  function FakeAC() {
+    this.state = 'suspended';
+    this.destination = {};
+    this.createOscillator = () => ({ type: '', frequency: { value: 0 }, connect() {}, start() {} });
+    this.createGain = () => ({ gain: { value: 0 }, connect() {} });
+    this.resume = () => { audioResumed++; this.state = 'running'; return Promise.resolve(); };
+  }
+  const kaWin = {
+    document: fakeDoc,
+    addEventListener: (t, fn, cap) => listeners.push({ t, fn, cap }),
+    setInterval: () => 0,
+    AudioContext: FakeAC
+  };
+  kaWin.window = kaWin;
+  kaWin.top = kaWin;
+  vm.runInNewContext(kaSrc, { window: kaWin, unsafeWindow: kaWin });
+
+  const kaHidden = fakeDoc.hidden;
+  const kaVis = fakeDoc.visibilityState;
+  const kaFocus = fakeDoc.hasFocus();
+
+  let stopped = 0;
+  const visListeners = listeners.filter((x) => x.t === 'visibilitychange');
+  visListeners.forEach((x) => x.fn({ stopImmediatePropagation: () => stopped++, stopPropagation: () => {} }));
+  const kaBlocked = visListeners.length > 0 && stopped > 0;
+
+  const click = listeners.find((x) => x.t === 'click');
+  if (click) click.fn();
+
+  check('keepalive 运行时：页面永远认为可见且 visibilitychange 被拦截',
+    [kaHidden, kaVis, kaFocus, kaBlocked], [false, 'visible', true, true]);
+
+  check('keepalive 运行时：首次用户手势后启动保活音频并标记 audio',
+    [audioResumed > 0, attrs['data-cxp-keepalive']], [true, 'audio']);
+
+  /* 子 frame：只伪装可见性，不创建音频（避免多层 iframe 叠加 AudioContext） */
+  {
+    const subListeners = [];
+    const subAttrs = {};
+    const subDoc = {
+      documentElement: { setAttribute: (k, v) => { subAttrs[k] = v; } },
+      readyState: 'complete',
+      hasFocus: () => false
+    };
+    let subResumed = 0;
+    function SubAC() {
+      this.state = 'suspended';
+      this.destination = {};
+      this.createOscillator = () => ({ type: '', frequency: { value: 0 }, connect() {}, start() {} });
+      this.createGain = () => ({ gain: { value: 0 }, connect() {} });
+      this.resume = () => { subResumed++; this.state = 'running'; return Promise.resolve(); };
+    }
+    const subWin = {
+      document: subDoc,
+      top: {},
+      addEventListener: (t, fn) => subListeners.push({ t, fn }),
+      setInterval: () => 0,
+      AudioContext: SubAC
+    };
+    subWin.window = subWin;
+    vm.runInNewContext(kaSrc, { window: subWin, unsafeWindow: subWin });
+    const subClick = subListeners.find((x) => x.t === 'click');
+    if (subClick) subClick.fn();
+    check('keepalive 子 frame 只做可见性伪装、不创建音频',
+      [subDoc.hidden, subDoc.visibilityState, subResumed, subAttrs['data-cxp-keepalive']],
+      [false, 'visible', 0, 'child']);
+  }
+}
+
 /* ---------------- Shadow DOM 面板隔离 + 页面结构快照 ---------------- */
 {
   const panelJs = fs.readFileSync(path.join(ROOT, 'src/content/ui/panel.js'), 'utf8');

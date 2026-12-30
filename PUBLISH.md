@@ -91,6 +91,6 @@ GITHUB_TOKEN=xxx node tools/release.mjs --tag v1.5.4
 node tools/build-userscript.mjs
 node tools/build-userscript.mjs --check  # 校验 dist 与源码字节同步
 node tools/validate.mjs                  # manifest 与安全/引用文件 0 error
-node tools/selftest.mjs                  # 14/14 模块，208/208 断言
+node tools/selftest.mjs                  # 14/14 模块，213/213 断言
 node tools/browser-status.mjs            # 浏览器安装状态监控（只读）
 ```

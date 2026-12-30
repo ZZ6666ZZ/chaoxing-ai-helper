@@ -29,9 +29,14 @@
 
 - **进度停滞检测**：`video.js` 新增 `checkStall(v, now)`（`tick` 内调用），进度 8 秒不动且满足切章/驱动资格、无弹窗题时分级唤醒：先轻推 `currentTime+0.4` 并 `play()`，距结尾 ≤20 秒再推进到 `duration-0.3` 触发 `onEnd` 走切章；换片源/换视频元素自动重置状态。
 
+**后台保活（标签页后台继续播放）**
+
+- **新增 `src/content/core/keepalive.js`**（world:MAIN，document_start，与 net-hook 并列加载）：伪装 `document.hidden` / `visibilityState` / `webkitHidden` / `webkitVisibilityState` 为可见、`hasFocus()` 恒真，并在 window 捕获阶段拦截 `visibilitychange` / `webkitvisibilitychange`，页面自己的「切后台就暂停」逻辑收不到事件。
+- **极低音量保活音频（仅顶层 frame）**：WebAudio 输出 ≈ -54 dBFS 的 880Hz 微正弦，让 Chrome 认为标签页在发声，避免隐藏标签页被节流 / 冻结；受自动播放策略约束，首次用户手势（pointer / key / click / scroll）后启动，之后每 5 秒自愈一次。状态写入 `<html data-cxp-keepalive="armed|audio|child|none">` 便于排障。
+
 **测试**
 
-- 自检断言增至 **208 条**（新增 AI 指示灯、清理日志、多视频租约、选项写入、卡播看门狗等静态与运行时用例）；`tools/validate.mjs` 版本一致性校验通过；`dist/cx-helper.user.js` 重新构建同步。
+- 自检断言增至 **213 条**（新增 AI 指示灯、清理日志、多视频租约、选项写入、卡播看门狗、后台保活等静态与运行时用例）；`tools/validate.mjs` 版本一致性校验通过；`dist/cx-helper.user.js` 重新构建同步。
 
 ## 1.6.0 · 移除本地题库与外部题库，答题链路简化为 AI 单通道
 
