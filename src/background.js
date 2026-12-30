@@ -3,7 +3,7 @@ importScripts('shared/defaults.js');
 
 const PRESETS = self.CX_PROVIDERS || {};
 const DEFAULT_CFG = self.CX_DEFAULTS;
-const FALLBACK_VERSION = '1.6.0';
+const FALLBACK_VERSION = '1.7.0';
 const ALLOWED_STATUS_KEYS = new Set(['video', 'exam']);
 const ALLOWED_CMDS = new Set(['next', 'scroll', 'mark', 'unmark', 'solve', 'submit', 'scan', 'pause', 'resume', 'video_lease']);
 const MAX_QUESTIONS = 10;

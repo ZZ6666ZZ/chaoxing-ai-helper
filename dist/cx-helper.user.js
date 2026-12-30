@@ -5,7 +5,7 @@
 // @supportURL   https://github.com/hl243163-rgb/cx-helper/issues
 // @author       xeit
 // @license      MIT
-// @version      1.6.0
+// @version      1.7.0
 // @description  xeit 出品的学习通网页助手：视频自动播放/静音/倍速/续播、弹窗题与章节测验 AI 批量作答、考试页人工复核守卫。
 // @match        *://*.chaoxing.com/*
 // @match        *://*.fanya.chaoxing.com/*
@@ -152,7 +152,7 @@
   if (CXP.__utilReady) return;
   CXP.__utilReady = true;
 
-  CXP.VERSION = '1.6.0';
+  CXP.VERSION = '1.7.0';
   CXP.logs = [];
   CXP.listeners = [];
   CXP.status = CXP.status || {};

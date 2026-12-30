@@ -697,6 +697,6 @@
 
     document.body.classList.toggle('off', !cfg.enabled);
     const manifestVer = (() => { try { return chrome.runtime.getManifest().version; } catch (_) { return ''; } })();
-    $('ver').textContent = 'v' + (CXP.VERSION || manifestVer || '1.6.0');
+    $('ver').textContent = 'v' + (CXP.VERSION || manifestVer || '1.7.0');
   })();
 })();

@@ -4,13 +4,13 @@
 > 零依赖、无第三方 CDN、无远程脚本、无遥测，全部逻辑手写。
 
 [![Manifest V3](https://img.shields.io/badge/manifest-v3-4f9dff)](https://developer.chrome.com/docs/extensions/mv3/)
-[![Version](https://img.shields.io/badge/version-1.5.5-46d17f)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.7.0-46d17f)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Selftest](https://img.shields.io/badge/selftest-183%2F183-46d17f)](tools/selftest.mjs)
+[![Selftest](https://img.shields.io/badge/selftest-208%2F208-46d17f)](tools/selftest.mjs)
 [![Deps](https://img.shields.io/badge/dependencies-0-lightgrey)](package.json)
-[![ci](https://github.com/hl243163-rgb/cx-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/hl243163-rgb/cx-helper/actions/workflows/ci.yml)
+[![ci](https://github.com/ZZ6666ZZ/cx-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/ZZ6666ZZ/cx-helper/actions/workflows/ci.yml)
 
-**直接下载**：[Releases → cx-helper.user.js](https://github.com/hl243163-rgb/cx-helper/releases/latest)（Tampermonkey 用户拖进去即用）· 扩展用户走下文「安装」，选中本仓库根目录加载即可。
+**直接下载**：[Releases → cx-helper.user.js](https://github.com/ZZ6666ZZ/cx-helper/releases/latest)（Tampermonkey 用户拖进去即用）· 扩展用户走下文「安装」，选中本仓库根目录加载即可。
 
 一个把「刷课、答题」两件事做成闭环的学习通（超星/泛雅）网页助手：
 
@@ -43,14 +43,14 @@
 
 | 模块 | 能力 |
 | --- | --- |
-| 视频 | 接管 `<video>`：自动播放、自动静音、1.0–3.0x 倍速（被播放器重置时自动拉回）、误暂停自动续播、跳过片头、播放完成判定 |
+| 视频 | 接管 `<video>`：自动播放、自动静音、1.0–3.0x 倍速（被播放器重置时自动拉回）、误暂停自动续播、跳过片头、播放完成判定；多视频页面用可见性门禁 + 顶层租约仲裁避免互相抢播；进度停滞看门狗自动唤醒 / 收尾 |
 | 视频弹窗题 | 识别 `.ans-videoquiz` / `#videoquiz`，读题干选项，AI 求解后自动勾选并点确定，答完恢复播放 |
-| 章节测验 / 作业 | 整页题目按批打包问 AI（默认 6 题/次），再统一勾选、填空、提交 |
+| 章节测验 / 作业 | 整页题目按批打包问 AI（默认 6 题/次），再统一勾选、填空、提交；兼容学习通自定义 div 选项（`addChoice` 切换式选中、`aria-checked` / `aria-pressed` 判定），失败时输出选项结构诊断 |
 | **考试守卫** | 考试页照样作答，但**拦截自动交卷**；面板弹「考试复核」清单（已答 x/y · 未答 N），支持**逐条点击定位**、**依次跳下一个**、**全部标黄** |
 | 章节导航 | 视频结束自动下一节：四级选择器兜底 + 冷却 + 生效校验 |
 | 阅读任务点 | PDF/PPT/文档阅读器自动滚动与翻页（默认开启） |
 | AI 作答 | DeepSeek / OpenAI / 智谱 / Kimi / 通义 / 自定义中转，JSON 模式 + 超时 + 429/5xx 重试；支持拉取模型列表 |
-| 面板 | 参考 Unipus 工作台重做的浅色毛玻璃浮窗（Apple HIG）：磨砂头部（品牌图标 / Helper / 版本 / 页面类型 / 折叠按钮）、状态行、深色控制台日志（过滤启动/热重载/挂载等例行噪声，警告与错误始终保留；设置页日志看板仍为全量）、底栏整行「自动化 · 开/关」主开关（关闭时转红警示，停掉播放/答题/提交/切章）+「排除故障」「设置」两个按钮；折叠收成胶囊；`Alt+X` 显隐；**Shadow DOM 隔离**（页面样式进不来、面板样式不泄出，`inPanel` 沿 host 穿透识别） |
+| 面板 | 参考 Unipus 工作台重做的浅色毛玻璃浮窗（Apple HIG）：磨砂头部（品牌图标 / Helper / 版本 / 页面类型 / AI 运行指示灯 / 折叠按钮）、状态行（AI 请求在途时显示「⚡ AI 答题中 x/y」）、深色控制台日志（过滤启动/热重载/挂载等例行噪声，警告与错误始终保留；设置页日志看板仍为全量）、底栏整行「自动化 · 开/关」主开关（关闭时转红警示，停掉播放/答题/提交/切章）+「排除故障」「设置」「清理日志」三个按钮；折叠收成胶囊；`Alt+X` 显隐；**Shadow DOM 隔离**（页面样式进不来、面板样式不泄出，`inPanel` 沿 host 穿透识别） |
 | **页面快照** | 面板底栏「排除故障」按钮 / 设置页日志看板「页面快照」：DOM 骨架摘要 + 关键选择器命中数 + 各 frame 概况 + 模块运行状态 + 脱敏配置与日志，导出 `cx-snapshot-*.json` 便于学习通改版后排障 |
 
 跨 iframe：学习通把播放器、章节内容、测验分装在多层 iframe。扩展 `all_frames: true` 注入，扩展模式下子 frame 与顶层通过隔离世界 `chrome.runtime` / `chrome.tabs` 经由后台中继通信（油猴模式下使用严格校验 origin 与窗口关系的 `postMessage`）。
@@ -117,7 +117,7 @@ chrome --pack-extension="<abs path>/cx-helper"
 
 ```
 cx-helper/
-├── manifest.json                  MV3 清单（v1.6.0）
+├── manifest.json                  MV3 清单（v1.7.0）
 ├── icons/
 ├── dist/cx-helper.user.js         Tampermonkey 单文件
 ├── src/
@@ -135,13 +135,13 @@ cx-helper/
 │   │   ├── modules/quiz.js        测验/作业/考试（AI 求解 + 考试守卫 + 复核定位）
 │   │   ├── modules/nav.js         自动下一节
 │   │   ├── modules/reader.js      阅读任务点
-│   │   └── ui/panel.js|css        悬浮面板（Shadow DOM，含复核清单、八向缩放、自动化开关、排除故障、设置）
+│   │   └── ui/panel.js|css        悬浮面板（Shadow DOM，含复核清单、八向缩放、AI 运行指示灯、自动化开关、排除故障、设置、清理日志）
 │   └── popup/                     设置页（popup + options 同页）
 └── tools/
     ├── build-userscript.mjs       构建/校验 dist/cx-helper.user.js
     ├── make_icons.mjs
     ├── build-panel-css.mjs        由 panel.css 生成 panel-css.js（Shadow DOM 样式字符串）
-    ├── selftest.mjs               DOM 垫片自检 + 194 条断言
+    ├── selftest.mjs               DOM 垫片自检 + 208 条断言
     ├── validate.mjs               manifest 与引用文件安全校验
     ├── preview-popup.html         设置页 400px 预览
     └── preview-panel.html         面板预览（含考试复核）
@@ -166,7 +166,7 @@ ok    默认配置已移除 bank / tiku / fuzzyThreshold
 ok    solver 只剩 AI 单通道 / 后台已移除外部题库查询函数
 ok    设置页已移除外部题库区块与题库管理 / AI 兜底成为唯一答题通道
 ──── 结果 ────
-模块加载：14/14    断言通过：194/194
+模块加载：14/14    断言通过：208/208
 ```
 
 `selftest.mjs` 先把 `boot.js` 的异步初始化 flush 掉再跑断言（否则 `loadCfg()` 会覆盖测试数据），选项映射、考试判定、AI 求解链路都是真跑逻辑，不是 mock。
@@ -378,7 +378,7 @@ node tools/browser-status.mjs --json   # 机器可读
 
 ```
 浏览器 : Microsoft Edge / Default
-名称   : CX Helper · 学习通网课助手（xeit 出品）  v1.5.5
+名称   : CX Helper · 学习通网课助手（xeit 出品）  v1.7.0
 状态   : ✓ 已启用
 ID     : clmnmdkhjdacieefnmcfdjhbgpaneaeo  （与本仓库路径一致）
 后台   : service worker 已启动过
@@ -402,6 +402,7 @@ ID     : clmnmdkhjdacieefnmcfdjhbgpaneaeo  （与本仓库路径一致）
 
 完整变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
+- `1.7.0` 悬浮窗交互重构（底栏「自动化」总开关接管暂停键，排除故障 / 设置移入底栏，新增清理运行日志，右上角仅留折叠键）、AI 运行指示灯（头栏脉冲灯 + 状态行「⚡ AI 答题中 x/y」+ 底栏扫光，仅在请求在途时点亮）、多视频页面仲裁（可见性门禁 + 顶层租约 + 防乒乓退让）、自定义 div 选项写入修复（单次点击适配 `addChoice` 切换式选中、`aria-pressed` 判定、选项结构诊断）、尾声卡播看门狗（进度停滞分级唤醒与收尾）；自检 208 条断言。
 - `1.6.0` **移除本地题库与外部题库**，答题链路简化为 AI 单通道：删除 `core/bank.js`（课程分库 / 匹配 / 导入导出）与 `modules/collector.js`（答案采集 / 批量遍历 / 待办），删除后台 `queryTiku` 外部题库代理与设置页「外部题库接口」「课程题库」「题库冲突」「采集待办」区块；AI 成为唯一答题通道，保留批量打包与会话内缓存以省 token；启动体检与面板统计文案同步调整；新增 8 条反向断言锁死移除结果；新增主世界提交响应观察器（net-hook.js，world:MAIN）与提交判定改造、面板 Shadow DOM 隔离（panel-css.js 由 panel.css 生成）、浮窗按 Unipus 工作台风格改版（Apple HIG 毛玻璃 + 中性代号 Helper）、页面结构快照导出（snapshot.js）；自检 194 条断言。
 - `1.5.5` 提交确认链路修复（跨 frame 顶层确认框代理 + 确认弹窗容器白名单）、学习通内联字体反爬明文还原、设置页运行日志看板（实时汇总页面与后台日志、级别筛选、搜索、脱敏、导出）、AI 兜底「拉取模型」下拉（自动标记翻译/向量/语音等不可答题模型）、悬浮窗八向缩放与拖拽性能优化、悬浮窗一键暂停键；修复 `Cannot access 'questions' before initialization` TDZ 崩溃与服务商 400（`role must be in [user, assistant]`）自动降级重试；自检 231 条断言。
 - `1.5.4` 防御性安全加固、权限收窄、稳定性与构建工具链修复（移除 `browser-status.mjs --json` 原始存储转储、禁止扩展失败降级宿主 `localStorage`、密钥独立存储 `cx_secrets`、油猴 `GM_getValue/GM_setValue` 沙箱、隔离世界跨帧通信与白名单、收窄权限与防点击劫持、发布脚本与 CI 同步校验；自检 183 条断言）。
@@ -415,7 +416,7 @@ ID     : clmnmdkhjdacieefnmcfdjhbgpaneaeo  （与本仓库路径一致）
 ## 开发
 
 ```bash
-node tools/selftest.mjs            # 逻辑自检（DOM 垫片 + 194 条断言）
+node tools/selftest.mjs            # 逻辑自检（DOM 垫片 + 208 条断言）
 node tools/validate.mjs            # manifest 与安全/引用文件校验
 node tools/build-userscript.mjs    # 生成 dist/cx-helper.user.js
 node tools/build-userscript.mjs --check  # 校验 dist 与源码同步
