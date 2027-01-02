@@ -4,7 +4,7 @@
   if (CXP.__videoReady) return;
   CXP.__videoReady = true;
 
-  /* 只在"像任务点播放器"的地方接管；泛型 <video> 只做播放控制，不触发切章 */
+  /* 只在"像任务点播放器"的地方接管；泛型 <video>/<audio> 只做播放控制，不触发切章 */
   const STRONG_VIDEO_SELECTORS = [
     'video#video_html5_api',
     'video.vjs-tech',
@@ -13,7 +13,13 @@
     '.ans-video video',
     '.ans-videoquiz video',
     '#videoContainer video',
-    '.videoArea video'
+    '.videoArea video',
+    /* 学习通音频任务点用 Video.js 的 <audio>（如 ananas/modules/audio/index_new.html） */
+    'audio#audio_html5_api',
+    'audio.vjs-tech',
+    '.video-js audio',
+    '.audio-js audio',
+    '#audio audio'
   ];
 
   /* 学习通把课件投屏、屏幕共享放在独立子域，这些窗口里的 <video> 不是任务点 */
@@ -161,11 +167,12 @@
     const strong = firstStrong();
     if (strong) return { el: strong, strong: true, task: classify(strong, true) };
 
-    const loose = CXP.qa('video').filter((v) => v && (v.readyState > 0 || v.currentSrc || v.src));
+    const loose = CXP.qa('video, audio').filter((v) => v && (v.readyState > 0 || v.currentSrc || v.src));
     if (loose.length) return { el: loose[0], strong: false, task: false };
 
-    const any = CXP.qa('video');
-    return any.length ? { el: any[0], strong: false, task: false } : null;
+    const any = CXP.qa('video, audio');
+    const withSrc = any.find((v) => v && (v.currentSrc || v.src));
+    return (withSrc || any[0]) ? { el: withSrc || any[0], strong: false, task: false } : null;
   };
 
   /** 只有任务点视频、够长、非循环播放，才允许"播完切下一节" */
@@ -231,11 +238,11 @@
   const blockVideoUnfinished = (b) => {
     try {
       const f = b && b.querySelector && b.querySelector('iframe');
-      if (!f || !/modules\/video/i.test(f.getAttribute('src') || '')) return false;
+      if (!f || !/modules\/(video|audio)/i.test(f.getAttribute('src') || '')) return false;
       let doc = null;
       try { doc = f.contentDocument; } catch (_) {}
-      const v = (doc && doc.querySelector && doc.querySelector('video')) ||
-        (b.querySelector && b.querySelector('video'));
+      const v = (doc && doc.querySelector && doc.querySelector('video, audio')) ||
+        (b.querySelector && b.querySelector('video, audio'));
       if (!v) return true;
       if (v.ended) return false;
       if (!Number(v.duration)) return true;
@@ -755,9 +762,10 @@
     });
 
     v.addEventListener('timeupdate', () => report(v));
-    CXP.log('已接管 <video>（' + (V.task ? '任务点视频' : '非任务点：只静音，不驱动播放/倍速') + '）');
+    const tag = String(v.tagName || 'video').toLowerCase();
+    CXP.log('已接管 <' + tag + '>（' + (V.task ? '任务点播放器' : '非任务点：只静音，不驱动播放/倍速') + '）');
     v.addEventListener('loadedmetadata', () => {
-      CXP.log('视频时长 ' + CXP.fmt(v.duration) + ' · ' + (V.task ? '任务点' : '非任务点'));
+      CXP.log('媒体时长 ' + CXP.fmt(v.duration) + ' · ' + (V.task ? '任务点' : '非任务点'));
     }, { once: true });
   };
 

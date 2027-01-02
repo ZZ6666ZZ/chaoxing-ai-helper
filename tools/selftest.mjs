@@ -1317,6 +1317,11 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
     videoJs.includes('if (CXP.cfg && CXP.cfg.paused) return false;') &&
     bootJs.includes("owner: lease.owner || ''"), true);
 
+  check('音频任务点 <audio> 纳入自动静音播放范围',
+    videoJs.includes('audio#audio_html5_api') && videoJs.includes('audio.vjs-tech') &&
+    videoJs.includes("CXP.qa('video, audio')") && videoJs.includes('if (cfg.muted && !v.muted)') &&
+    videoJs.includes('modules\\/(video|audio)'), true);
+
   check('多视频排序运行时：第一个未完成才 active，已完成块跳过，非任务点帧退化为旧行为', (() => {
     const mkBlock = (done) => ({
       className: 'ans-attach-ct videoContainer' + (done ? ' ans-job-finished' : ''),
