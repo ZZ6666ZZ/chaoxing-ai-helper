@@ -737,6 +737,50 @@ check('mooc2 子元素 check_answer 识别为已作答', CXP.quiz.isAnsweredOf(m
   }
 }
 
+/* 6c2) 视频完成但目录仍有未完成任务点时，自动切到未激活的测验页签 */
+{
+  const prevQA = document.querySelectorAll;
+  const prevCfg = CXP.cfg;
+  const prevTabAt = CXP.nav.quizTabAt;
+  try {
+    CXP.cfg = Object.assign({}, prevCfg, {
+      enabled: true, paused: false,
+      nav: Object.assign({}, prevCfg.nav, { autoNext: true }),
+      quiz: Object.assign({}, prevCfg.quiz, { autoAnswer: true })
+    });
+    CXP.nav.quizTabAt = 0;
+    const cntEl = { value: '1' };
+    const activeRow = Object.assign(makeEl('div'), {
+      innerText: '3.3.2.2 风险型决策方法',
+      querySelectorAll: (sel) => (String(sel).indexOf('jobUnfinishCount') >= 0 ? [cntEl] : [])
+    });
+    let clicked = 0;
+    const quizTab = Object.assign(makeEl('li'), {
+      innerText: '2测验', className: '', click: () => { clicked++; }
+    });
+    const finBlock = Object.assign(makeEl('div'), {
+      classList: { contains: (c) => c === 'ans-job-finished', add: noop, remove: noop, toggle: noop },
+      querySelector: (sel) => (String(sel).indexOf('iframe') >= 0
+        ? { getAttribute: () => '/ananas/modules/video/index.html' } : null)
+    });
+    const videoFrame = { contentDocument: { querySelectorAll: () => [finBlock] } };
+    document.querySelectorAll = (sel) => {
+      const s = String(sel);
+      if (s.indexOf('posCatalog_active') >= 0) return [activeRow];
+      if (s === 'iframe') return [videoFrame];
+      if (s.indexOf('li, .prev_tab') >= 0) return [quizTab];
+      return [];
+    };
+    const ok = CXP.nav.openUnfinishedQuizTab();
+    check('视频完成后自动切到未激活的测验页签', ok && clicked === 1, true);
+    check('测验页签切换有冷却，不会重复点击', CXP.nav.openUnfinishedQuizTab(), false);
+  } finally {
+    document.querySelectorAll = prevQA;
+    CXP.cfg = prevCfg;
+    CXP.nav.quizTabAt = prevTabAt;
+  }
+}
+
 /* 6d) 已批阅结果页（selectWorkQuestionYiPiYue）只读，跳过自动作答 */
 setLocation('mooc1.chaoxing.com', '/mooc-ans/work/selectWorkQuestionYiPiYue');
 check('已批阅结果页被识别为只读页', CXP.quiz.isReviewPage(), true);

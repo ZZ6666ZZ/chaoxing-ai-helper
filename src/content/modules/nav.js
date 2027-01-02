@@ -293,11 +293,62 @@
     }
   };
 
+  /* 章节含「视频 + 测验」多页签时：视频任务点已全部完成但目录仍有未完成任务点，
+     说明测验页签还没做。自动切到未激活的测验页签，让 quiz.tick 作答提交；
+     否则目录 jobUnfinishCount 一直 >0，watchDone 永远不会切下一节。 */
+  const videoBlocksFinished = () => {
+    try {
+      let found = 0;
+      const frames = CXP.qa('iframe');
+      for (let i = 0; i < frames.length; i++) {
+        let doc = null;
+        try { doc = frames[i].contentDocument; } catch (_) {}
+        if (!doc || !doc.querySelectorAll) continue;
+        const blocks = Array.prototype.slice.call(doc.querySelectorAll('.ans-attach-ct, .ans-job'));
+        for (let j = 0; j < blocks.length; j++) {
+          const b = blocks[j];
+          const f = b.querySelector && b.querySelector('iframe');
+          if (!f || !/modules\/video/i.test(f.getAttribute('src') || '')) continue;
+          found++;
+          const fin = (b.classList && b.classList.contains('ans-job-finished')) ||
+            !!(b.querySelector && b.querySelector('.ans-job-finished'));
+          if (!fin) return false;
+        }
+      }
+      return found > 0;
+    } catch (_) {
+      return false;
+    }
+  };
+
+  N.openUnfinishedQuizTab = () => {
+    if (!CXP.cfg || !CXP.cfg.enabled || CXP.cfg.paused) return false;
+    if (!CXP.cfg.nav || !CXP.cfg.nav.autoNext || !CXP.cfg.quiz || !CXP.cfg.quiz.autoAnswer) return false;
+    if (window.top !== window) return false;
+    if (CXP.pageKind && CXP.pageKind() !== 'study') return false;
+    if (Date.now() - (N.quizTabAt || 0) < 30000) return false;
+    const cat = catalogState();
+    if (!cat || cat.unfinished <= 0 || cat.done) return false;
+    if (!videoBlocksFinished()) return false;
+
+    const tab = CXP.qa('li, .prev_tab, .tabList li').filter((el) =>
+      !CXP.inPanel(el) && CXP.isVisible(el) &&
+      /测验/.test(CXP.btnText(el)) &&
+      !/(^|\s)active(\s|$)/.test(String(el.className || ''))
+    )[0];
+    if (!tab) return false;
+    N.quizTabAt = Date.now();
+    CXP.log('视频任务点已完成，自动切到测验页签继续作答');
+    try { tab.click(); } catch (_) {}
+    return true;
+  };
+
   N.watchDone = () => {
     if (!CXP.cfg || !CXP.cfg.enabled || !CXP.cfg.nav.autoNext) return;
     if (CXP.pageKind && CXP.pageKind() !== 'study') return;
     if (!N.allTasksDone()) {
       N.doneFiredFor = '';
+      N.openUnfinishedQuizTab();
       return;
     }
 
