@@ -382,6 +382,77 @@ input:focus-visible {
   padding-top: 2px;
 }
 
+/* ------------------------------------------------------ 一键诊断报告 */
+
+.cxp-diag {
+  flex: 0 0 auto;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(0, 122, 255, 0.08);
+  box-shadow: 0 0 0 0.5px rgba(0, 122, 255, 0.22) inset;
+  color: #1d1d1f;
+  font-size: 11px;
+  line-height: 1.5;
+  max-height: 220px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  animation: cxp-in 180ms ease-out;
+}
+
+.cxp-diag::-webkit-scrollbar { display: none; }
+
+.cxp-diag-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.cxp-diag-title { font-weight: 650; color: #075fcc; }
+
+.cxp-diag-close {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  color: #075fcc;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.cxp-diag-finding {
+  font-weight: 600;
+  color: #0a3d80;
+  padding: 2px 0;
+}
+
+.cxp-diag-tip {
+  color: #075fcc;
+  padding: 1px 0 3px;
+}
+
+.cxp-diag-ev {
+  color: #626772;
+  font-size: 10px;
+  padding: 1px 0;
+  word-break: break-all;
+  user-select: text;
+}
+
+.cxp-diag-export {
+  margin-top: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 550;
+  color: #075fcc;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 0.5px rgba(0, 122, 255, 0.24);
+}
+
+.cxp-diag-export:hover { background: #ffffff; }
+
 /* ------------------------------------------------------ 日志（macOS 控制台） */
 
 .cxp-log {

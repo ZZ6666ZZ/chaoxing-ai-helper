@@ -1758,6 +1758,15 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
         panelJs.includes('CXP.snapshot.download');
     })(), true);
 
+  check('「排除故障」改为一键诊断报告：显示结论/建议/证据并按需导出快照',
+    panelJs.includes('id="cxp-diag"') &&
+    panelJs.includes('P.diagnose = diagnose') &&
+    panelJs.includes('showDiagnosis();') &&
+    panelJs.includes('cxp-diag-export') &&
+    panelJs.includes('CXP.snapshot.download') &&
+    panelCss.includes('.cxp-diag-finding') &&
+    panelCssJs.includes('.cxp-diag-finding'), true);
+
   check('面板底栏已移除「立即答题」按钮',
     !panelJs.includes('id="cxp-solve"') && !panelJs.includes("cmd: 'solve'"), true);
 

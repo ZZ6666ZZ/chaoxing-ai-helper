@@ -41,6 +41,90 @@
 
   const ALLOWED_STATUS_KEYS = new Set(['video', 'exam']);
 
+  /* 一键诊断：汇总顶层 + 同源子帧的真实状态，输出人话结论与建议，而不只是倾倒原始 JSON */
+  const diagnose = () => {
+    const cfg = CXP.cfg || {};
+    const nav = CXP.nav || {};
+    const activeRow = CXP.q('.posCatalog_active, .posCatalog_select.active');
+    const cntEl = activeRow && activeRow.querySelector('.jobUnfinishCount');
+    const unfinished = cntEl ? Number(cntEl.value) || 0 : null;
+    const chapter = activeRow ? CXP.text(activeRow).slice(0, 60) : '';
+    const activeTab = CXP.qa('li, .prev_tab, .tabList li')
+      .find((el) => /(^|\s)active(\s|$)/.test(String(el.className || '')) && /^\s*\d+/.test(CXP.btnText(el)));
+    const tabName = activeTab ? CXP.btnText(activeTab) : '';
+    const medias = [];
+    const fmt = typeof CXP.fmt === 'function' ? CXP.fmt : (s) => String(Math.round(s || 0)) + 's';
+    const frames = CXP.qa('iframe');
+    for (let i = 0; i < frames.length; i++) {
+      let doc = null;
+      try { doc = frames[i].contentDocument; } catch (_) {}
+      if (!doc || !doc.querySelectorAll) continue;
+      const list = Array.prototype.slice.call(doc.querySelectorAll('video, audio'));
+      for (let j = 0; j < list.length; j++) {
+        const m = list[j];
+        if (!m.currentSrc && !m.src) continue;
+        medias.push({
+          tag: String(m.tagName || '').toLowerCase(),
+          paused: !!m.paused,
+          ended: !!m.ended,
+          muted: !!m.muted,
+          readyState: Number(m.readyState) || 0,
+          t: Number(m.currentTime) || 0,
+          dur: Number(m.duration) || 0,
+          error: m.error ? (m.error.code + ':' + (m.error.message || '')) : ''
+        });
+      }
+    }
+    const allDone = typeof nav.allTasksDone === 'function' ? !!nav.allTasksDone() : false;
+    const cooldown = !!(nav.gaveUpAt && Date.now() - nav.gaveUpAt < 5 * 60 * 1000);
+    const findings = [];
+    const suggestions = [];
+    if (!cfg.enabled || cfg.paused) {
+      findings.push('自动化已关闭，播放/答题/切章全部停摆');
+      suggestions.push('点底栏「自动化」重新开启');
+    } else if (cooldown) {
+      findings.push('切章刚连续失败，处于 5 分钟冷却期');
+      suggestions.push('检查平台弹窗或任务点状态，冷却结束会自动恢复');
+    } else if (nav.blocked) {
+      findings.push('平台提示「当前章节还有任务点未完成」，拦下了切章');
+      suggestions.push('先完成剩余任务点');
+    } else if (unfinished === 0 || allDone) {
+      findings.push('本页任务点已全部完成，等待自动切下一节');
+      if (nav.pending) suggestions.push('切章请求已排队，稍候即可');
+    } else if (medias.length) {
+      const m = medias[0];
+      const kind = m.tag === 'audio' ? '音频' : '视频';
+      const pos = m.dur ? fmt(m.t) + '/' + fmt(m.dur) : '未加载时长';
+      if (m.readyState === 0) {
+        findings.push(kind + '尚未加载（' + pos + '）');
+        suggestions.push('重进当前页签，让平台重新签发媒体地址');
+      } else if (m.paused && !m.ended) {
+        findings.push(kind + '停在中途（' + pos + '），未自动续播');
+        suggestions.push('点底栏「自动化」关开一次，或重进当前页签');
+      } else if (m.ended) {
+        findings.push('媒体已播完，本节还剩 ' + unfinished + ' 个任务点');
+        suggestions.push('将自动进入下一个页签（测验/音频等）');
+      } else {
+        findings.push(kind + '播放中（' + pos + '，' + (m.muted ? '静音' : '有声') + '）');
+        suggestions.push('目录还剩 ' + unfinished + ' 个未完成任务点');
+      }
+    } else {
+      findings.push('本页未检测到媒体播放器，目录还剩 ' + unfinished + ' 个任务点');
+      suggestions.push('检查是否需要切到任务点页签或答题');
+    }
+    const evidence = [
+      '章节：' + (chapter || '未知'),
+      '页签：' + (tabName || '无') + ' · 目录未完成：' + (unfinished == null ? '未知' : unfinished),
+      '媒体：' + (medias.length ? medias.map((m) =>
+        m.tag + ' ' + (m.paused ? '暂停' : '播放') + (m.muted ? '/静音' : '') + ' ' +
+        (m.dur ? fmt(m.t) + '/' + fmt(m.dur) : '未加载')).join('；') : '无'),
+      '切章：autoNext=' + (cfg.nav && cfg.nav.autoNext ? '开' : '关') +
+        ' · pending=' + (nav.pending ? '有' : '无') + ' · 1小时切换=' + (nav.history || []).length
+    ];
+    return { findings, suggestions, evidence };
+  };
+  P.diagnose = diagnose;
+
   /* 浮窗日志精简：启动/挂载/配置热重载/接管播放器等例行噪声只在设置页日志看板保留；
      警告与错误始终显示，不受过滤影响 */
   const PANEL_NOISE = [
@@ -436,10 +520,11 @@
       '</div>' +
       '<div class="cxp-body">' +
         '<div class="cxp-review" id="cxp-review" style="display:none"></div>' +
+        '<div class="cxp-diag" id="cxp-diag" style="display:none"></div>' +
         '<div class="cxp-log" role="log" aria-label="运行日志"></div>' +
         '<div class="cxp-foot">' +
           '<button id="cxp-auto" class="cxp-hero" type="button" aria-pressed="true" title="关闭全部自动化（播放/答题/提交/切章）">' + svgIcon(ICON.bolt) + '<span>自动化 · 开</span></button>' +
-          '<button id="cxp-snap" class="cxp-foot-btn" type="button" title="导出页面结构快照：DOM 摘要 + 关键选择器命中 + 脱敏日志，排障/反馈用">' + svgIcon(ICON.snap) + '<span>排除故障</span></button>' +
+          '<button id="cxp-snap" class="cxp-foot-btn" type="button" title="一键诊断：显示当前卡点、目录任务数与媒体状态，并按需导出原始快照">' + svgIcon(ICON.snap) + '<span>排除故障</span></button>' +
           '<button id="cxp-open" class="cxp-foot-btn" type="button" title="打开扩展设置页">' + svgIcon(ICON.gear) + '<span>设置</span></button>' +
           '<button id="cxp-clear" class="cxp-foot-btn" type="button" title="清空悬浮窗与当前页面的运行日志（设置页日志看板保留）">' + svgIcon(ICON.trash) + '<span>清理日志</span></button>' +
         '</div>' +
@@ -489,14 +574,47 @@
 
     q('#cxp-open').addEventListener('click', openSettings);
 
-    q('#cxp-snap').addEventListener('click', () => {
-      try {
-        if (!CXP.snapshot || !CXP.snapshot.download) return CXP.log('快照模块未加载', 'warn');
-        const r = CXP.snapshot.download();
-        CXP.log('页面结构快照已导出：' + r.filename + '（' + Math.max(1, Math.round(r.bytes / 1024)) + ' KB）');
-      } catch (e) {
-        CXP.log('导出页面快照失败：' + ((e && e.message) || e), 'error');
-      }
+    const txt = (cls, s) => {
+      const n = mk('div', cls);
+      n.textContent = s;
+      return n;
+    };
+
+    const showDiagnosis = () => {
+      const box = q('#cxp-diag');
+      if (!box) return;
+      const d = P.diagnose();
+      box.innerHTML = '';
+      const head = mk('div', 'cxp-diag-head');
+      head.appendChild(txt('cxp-diag-title', '诊断结论'));
+      const close = mk('button', 'cxp-diag-close', '收起');
+      close.type = 'button';
+      close.addEventListener('click', (e) => { e.stopPropagation(); box.style.display = 'none'; });
+      head.appendChild(close);
+      box.appendChild(head);
+      d.findings.forEach((f) => box.appendChild(txt('cxp-diag-finding', f)));
+      d.suggestions.forEach((s) => box.appendChild(txt('cxp-diag-tip', '→ ' + s)));
+      d.evidence.forEach((e) => box.appendChild(txt('cxp-diag-ev', e)));
+      const exp = mk('button', 'cxp-diag-export', '导出原始快照');
+      exp.type = 'button';
+      exp.addEventListener('click', (e) => {
+        e.stopPropagation();
+        try {
+          if (!CXP.snapshot || !CXP.snapshot.download) return CXP.log('快照模块未加载', 'warn');
+          const r = CXP.snapshot.download();
+          CXP.log('页面结构快照已导出：' + r.filename + '（' + Math.max(1, Math.round(r.bytes / 1024)) + ' KB）');
+        } catch (err) {
+          CXP.log('导出页面快照失败：' + ((err && err.message) || err), 'error');
+        }
+      });
+      box.appendChild(exp);
+      box.style.display = '';
+    };
+
+    q('#cxp-snap').addEventListener('click', (e) => {
+      e.stopPropagation();
+      showDiagnosis();
+      CXP.log('已生成一键诊断报告');
     });
 
     q('#cxp-clear').addEventListener('click', (e) => {
