@@ -1293,6 +1293,36 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
     return [r0.active, r1.active, r2.done, r2.active, r0.index, r0.first, r0.total, r3.known, r3.active];
   })(), [true, false, true, false, 0, 0, 3, false, true]);
 
+  check('平台提前标 ans-job-finished 但目录仍报未完成任务点且视频未播完时不误判完成', (() => {
+    const v = { duration: 697, currentTime: 600, ended: false };
+    const iframe = { contentDocument: { querySelector: () => v } };
+    const blk = {
+      className: 'ans-attach-ct videoContainer ans-job-finished',
+      classList: { contains: (c) => c === 'ans-job-finished' },
+      querySelector: (sel) => {
+        if (String(sel).indexOf('ans-job-finished') >= 0) return {};
+        if (String(sel) === 'iframe') return iframe;
+        return null;
+      },
+      querySelectorAll: () => []
+    };
+    const prevQSA = document.querySelectorAll;
+    const prevQS = document.querySelector;
+    const prevFE = sandbox.frameElement;
+    document.querySelectorAll = () => [blk];
+    document.querySelector = (s) => (String(s).indexOf('.posCatalog_active') >= 0
+      ? { querySelector: () => ({ value: '1' }) } : null);
+    sandbox.frameElement = { closest: () => blk };
+    const unfinished = CXP.video.videoRole();
+    v.currentTime = 696.5;
+    v.ended = true;
+    const finished = CXP.video.videoRole();
+    document.querySelectorAll = prevQSA;
+    document.querySelector = prevQS;
+    if (prevFE === undefined) delete sandbox.frameElement; else sandbox.frameElement = prevFE;
+    return [unfinished.done, unfinished.active, unfinished.first, finished.done, finished.active];
+  })(), [false, true, 0, true, false]);
+
   check('租约心跳：同一 owner 重复广播刷新租约时间，不再 15 秒后误判过期', (() => {
     const v = CXP.video;
     const saved = { owner: v.leaseOwner, at: v.leaseAt, el: v.el };

@@ -206,12 +206,49 @@
     }
   };
 
+  /* 顶层目录的「本章未完成任务点数」（同源跨帧读取，读不到返回 null）。
+     学习通有时会在视频尚未播完（例如 86%）时提前给 .ans-attach-ct 挂 ans-job-finished，
+     但目录计数要等视频播完并经服务端确认后才清零。若只信 finished 类名，扩展会立刻
+     暂停视频、交出租约，导致任务点永远完不成、目录始终显示未完成、永不切下一节。 */
+  const catalogUnfinishedCount = () => {
+    try {
+      const topDoc = window.top && window.top.document;
+      if (!topDoc || !topDoc.querySelector) return null;
+      const active = topDoc.querySelector('.posCatalog_active, .posCatalog_select.active');
+      if (!active) return null;
+      const cnt = active.querySelector('.jobUnfinishCount');
+      if (!cnt) return null;
+      const n = Number(cnt.value);
+      return Number.isFinite(n) ? n : null;
+    } catch (_) {
+      return null;
+    }
+  };
+
+  /* 块内视频是否还没播到结尾（仅用于目录仍报未完成任务点时的兜底） */
+  const blockVideoUnfinished = (b) => {
+    try {
+      const f = b && b.querySelector && b.querySelector('iframe');
+      const doc = f && f.contentDocument;
+      const v = (doc && doc.querySelector && doc.querySelector('video')) ||
+        (b.querySelector && b.querySelector('video'));
+      if (!v || !Number(v.duration) || v.ended) return false;
+      return Number(v.currentTime) < Number(v.duration) - 0.6;
+    } catch (_) {
+      return false;
+    }
+  };
+
   /* 只看学习通真正维护的完成类名；图标上的 aria-label/文案在未完成块上也可能写着「任务点已完成」，不能作为依据 */
   const blockFinished = (b) => {
     if (!b) return false;
     try {
-      if (b.classList && b.classList.contains('ans-job-finished')) return true;
-      return !!(b.querySelector && b.querySelector('.ans-job-finished'));
+      const fin = (b.classList && b.classList.contains('ans-job-finished')) ||
+        !!(b.querySelector && b.querySelector('.ans-job-finished'));
+      if (!fin) return false;
+      // 目录仍报有未完成任务点、块内视频却还没播完 → 平台提前标了完成，不能当真
+      if (catalogUnfinishedCount() > 0 && blockVideoUnfinished(b)) return false;
+      return true;
     } catch (_) {
       return false;
     }
