@@ -755,25 +755,30 @@ check('mooc2 子元素 check_answer 识别为已作答', CXP.quiz.isAnsweredOf(m
       querySelectorAll: (sel) => (String(sel).indexOf('jobUnfinishCount') >= 0 ? [cntEl] : [])
     });
     let clicked = 0;
-    const quizTab = Object.assign(makeEl('li'), {
-      innerText: '2测验', className: '', click: () => { clicked++; }
+    let tabText = '';
+    const activeTab = Object.assign(makeEl('li'), { innerText: '1课件', className: 'active' });
+    const nextTab = Object.assign(makeEl('li'), {
+      innerText: '2视频1', className: '', click: () => { clicked++; tabText = '2视频1'; }
     });
     const finBlock = Object.assign(makeEl('div'), {
       classList: { contains: (c) => c === 'ans-job-finished', add: noop, remove: noop, toggle: noop },
-      querySelector: (sel) => (String(sel).indexOf('iframe') >= 0
-        ? { getAttribute: () => '/ananas/modules/video/index.html' } : null)
+      querySelector: () => null
     });
     const videoFrame = { contentDocument: { querySelectorAll: () => [finBlock] } };
     document.querySelectorAll = (sel) => {
       const s = String(sel);
       if (s.indexOf('posCatalog_active') >= 0) return [activeRow];
       if (s === 'iframe') return [videoFrame];
-      if (s.indexOf('li, .prev_tab') >= 0) return [quizTab];
+      if (s.indexOf('li, .prev_tab') >= 0) return [activeTab, nextTab];
       return [];
     };
-    const ok = CXP.nav.openUnfinishedQuizTab();
-    check('视频完成后自动切到未激活的测验页签', ok && clicked === 1, true);
-    check('测验页签切换有冷却，不会重复点击', CXP.nav.openUnfinishedQuizTab(), false);
+    const ok = CXP.nav.openNextUnfinishedTab();
+    check('当前页签任务点完成后自动进入下一个视频页签', ok && clicked === 1 && tabText === '2视频1', true);
+    check('页签切换有冷却，不会重复点击', CXP.nav.openNextUnfinishedTab(), false);
+    CXP.nav.quizTabAt = 0;
+    nextTab.innerText = '2测验';
+    check('兼容接口 openUnfinishedQuizTab 仍能切到测验页签',
+      CXP.nav.openUnfinishedQuizTab() && clicked === 2, true);
   } finally {
     document.querySelectorAll = prevQA;
     CXP.cfg = prevCfg;
@@ -1339,7 +1344,10 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
 
   check('平台提前标 ans-job-finished 但目录仍报未完成任务点且视频未播完时不误判完成', (() => {
     const v = { duration: 697, currentTime: 600, ended: false };
-    const iframe = { contentDocument: { querySelector: () => v } };
+    const iframe = {
+      getAttribute: () => '/ananas/modules/video/index.html',
+      contentDocument: { querySelector: () => v }
+    };
     const blk = {
       className: 'ans-attach-ct videoContainer ans-job-finished',
       classList: { contains: (c) => c === 'ans-job-finished' },
@@ -1366,6 +1374,36 @@ setLocation('mooc1.chaoxing.com', '/mycourse/studentstudy');
     if (prevFE === undefined) delete sandbox.frameElement; else sandbox.frameElement = prevFE;
     return [unfinished.done, unfinished.active, unfinished.first, finished.done, finished.active];
   })(), [false, true, 0, true, false]);
+
+  check('视频块尚未加载元数据时，平台提前标 ans-job-finished 也不误判完成', (() => {
+    const v = { duration: NaN, currentTime: 0, ended: false };
+    const iframe = {
+      getAttribute: () => '/ananas/modules/video/index.html',
+      contentDocument: { querySelector: () => v }
+    };
+    const blk = {
+      className: 'ans-attach-ct videoContainer ans-job-finished',
+      classList: { contains: (c) => c === 'ans-job-finished' },
+      querySelector: (sel) => {
+        if (String(sel).indexOf('ans-job-finished') >= 0) return {};
+        if (String(sel) === 'iframe') return iframe;
+        return null;
+      },
+      querySelectorAll: () => []
+    };
+    const prevQSA = document.querySelectorAll;
+    const prevQS = document.querySelector;
+    const prevFE = sandbox.frameElement;
+    document.querySelectorAll = () => [blk];
+    document.querySelector = (s) => (String(s).indexOf('.posCatalog_active') >= 0
+      ? { querySelector: () => ({ value: '7' }) } : null);
+    sandbox.frameElement = { closest: () => blk };
+    const r = CXP.video.videoRole();
+    document.querySelectorAll = prevQSA;
+    document.querySelector = prevQS;
+    if (prevFE === undefined) delete sandbox.frameElement; else sandbox.frameElement = prevFE;
+    return [r.done, r.active];
+  })(), [false, true]);
 
   check('租约心跳：同一 owner 重复广播刷新租约时间，不再 15 秒后误判过期', (() => {
     const v = CXP.video;

@@ -225,14 +225,20 @@
     }
   };
 
-  /* 块内视频是否还没播到结尾（仅用于目录仍报未完成任务点时的兜底） */
+  /* 块内视频是否还没播到结尾（仅用于目录仍报未完成任务点时的兜底）。
+     视频刚切进来时尚未加载（duration 为 NaN）也不能当已完成，否则 canDrive 一直
+     拒绝调用 play()，视频永远不开始加载，形成新的死锁。 */
   const blockVideoUnfinished = (b) => {
     try {
       const f = b && b.querySelector && b.querySelector('iframe');
-      const doc = f && f.contentDocument;
+      if (!f || !/modules\/video/i.test(f.getAttribute('src') || '')) return false;
+      let doc = null;
+      try { doc = f.contentDocument; } catch (_) {}
       const v = (doc && doc.querySelector && doc.querySelector('video')) ||
         (b.querySelector && b.querySelector('video'));
-      if (!v || !Number(v.duration) || v.ended) return false;
+      if (!v) return true;
+      if (v.ended) return false;
+      if (!Number(v.duration)) return true;
       return Number(v.currentTime) < Number(v.duration) - 0.6;
     } catch (_) {
       return false;
